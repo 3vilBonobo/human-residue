@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-lab/
+.vite/
+test-results/
+playwright-report/
+*.local
