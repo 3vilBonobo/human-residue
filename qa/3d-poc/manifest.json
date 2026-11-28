@@ -1,0 +1,49 @@
+{
+  "mode": "3D morphology proof of concept",
+  "devicePixelRatio": 1,
+  "results": [
+    {
+      "family": "Radiolaria",
+      "material": "Mineralized",
+      "seed": 42133,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\radiolaria-mineral-42133.png",
+      "fps": "14 FPS · DPR ≤ 1.5"
+    },
+    {
+      "family": "Radiolaria",
+      "material": "Vitreous",
+      "seed": 100283,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\radiolaria-soft-100283.png",
+      "fps": "45 FPS · DPR ≤ 1.5"
+    },
+    {
+      "family": "Tentacularia",
+      "material": "Mineralized",
+      "seed": 42355,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\tentacularia-mineral-42355.png",
+      "fps": "18 FPS · DPR ≤ 1.5"
+    },
+    {
+      "family": "Tentacularia",
+      "material": "Vitreous",
+      "seed": 100505,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\tentacularia-soft-100505.png",
+      "fps": "16 FPS · DPR ≤ 1.5"
+    },
+    {
+      "family": "Amorphia",
+      "material": "Mineralized",
+      "seed": 41911,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\amorphia-mineral-41911.png",
+      "fps": "15 FPS · DPR ≤ 1.5"
+    },
+    {
+      "family": "Amorphia",
+      "material": "Vitreous",
+      "seed": 100061,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-poc\\amorphia-soft-100061.png",
+      "fps": "13 FPS · DPR ≤ 1.5"
+    }
+  ],
+  "errors": []
+}

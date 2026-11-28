@@ -1,0 +1,41 @@
+{
+  "results": [
+    {
+      "n": 0,
+      "family": "Radiolaria · Vitreous",
+      "name": "Auralis vitrata",
+      "error": 0
+    },
+    {
+      "n": 1,
+      "family": "Amorphia · Bioluminescent",
+      "name": "Auralis filamenta",
+      "error": 0
+    },
+    {
+      "n": 2,
+      "family": "Tentacularia · Mineralized",
+      "name": "Noctiluca tenuis",
+      "error": 0
+    },
+    {
+      "n": 3,
+      "family": "Mycelia · Engraved",
+      "name": "Vespera radialis",
+      "error": 0
+    },
+    {
+      "n": 4,
+      "family": "Colonialia · Membranous",
+      "name": "Umbra mutabilis",
+      "error": 0
+    },
+    {
+      "n": 5,
+      "family": "Anomalia · Vitreous",
+      "name": "Aether radialis",
+      "error": 0
+    }
+  ],
+  "errors": []
+}

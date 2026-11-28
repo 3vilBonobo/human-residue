@@ -1,30 +1,325 @@
-import type { Genome, Family } from './genome'
-const TAU=Math.PI*2
-export type Layers={membrane:boolean; anatomy:boolean; surface:boolean; filaments:boolean}
-export const allLayers:Layers={membrane:true,anatomy:true,surface:true,filaments:true}
-export interface Bounds { minX:number; minY:number; maxX:number; maxY:number }
-/** Conservative normalized envelope for every geometry path, including the animated tip excursion and stroke allowance. */
-export function organismBounds(g:Genome):Bounds {
-  const body=1.34, tentacle=g.family==='Tentacularia'||g.family==='Mycelia'||g.hybrid==='Tentacularia'||g.hybrid==='Mycelia'||(g.family!=='Radiolaria'&&g.family!=='Anomalia')?1.12:0
-  const x=Math.max(body*g.width,tentacle)+.035, y=Math.max(body*g.elongation,tentacle)+.035
-  return {minX:-x,minY:-y,maxX:x,maxY:y}
+import type { Genome, Family } from "./genome";
+const TAU = Math.PI * 2;
+export type Layers = { membrane: boolean; anatomy: boolean; surface: boolean; filaments: boolean };
+export const allLayers: Layers = { membrane: true, anatomy: true, surface: true, filaments: true };
+export interface Bounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
 }
-function hash(seed:number,i:number){let x=Math.imul((seed+i)|0,0x45d9f3b);x=(x^(x>>>16))*0x45d9f3b;x=(x^(x>>>16))*0x45d9f3b;return((x^(x>>>16))>>>0)/4294967295}
-let activeGenome:Genome={seed:1,family:'Amorphia',material:'Membranous',hue:190,asymmetry:.3,complexity:.5,elongation:1,chambers:8,appendages:8,phase:0,lobes:5,density:.5,width:1}
-function color(l:number,a:number){const s=activeGenome.material==='Mineralized'?12:32;return`hsla(${activeGenome.hue},${s}%,${l}%,${a})`}
-function organicPath(ctx:CanvasRenderingContext2D,g:Genome,phase:number,scale=1,offset=0){const pts=280;ctx.beginPath();for(let i=0;i<=pts;i++){const a=i/pts*TAU;const noise=1+.095*Math.sin(3*a+g.seed*.01)+.055*Math.sin(7*a+g.phase)+g.asymmetry*.14*Math.sin((g.lobes+1)*a+g.seed);const r=scale*noise*(1+.018*Math.sin(phase*TAU+a*2+g.phase));const x=Math.cos(a)*r*g.width+offset,y=Math.sin(a)*r*g.elongation;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}
-function stipple(ctx:CanvasRenderingContext2D,g:Genome,count:number){for(let i=0;i<count;i++){const a=hash(g.seed,i)*TAU,r=Math.sqrt(hash(g.seed,i+count))*.92;ctx.beginPath();ctx.ellipse(Math.cos(a)*r*g.width,Math.sin(a)*r*g.elongation,.0015+hash(g.seed,i+9)*.003,.0015+hash(g.seed,i+9)*.003,0,0,TAU);ctx.fillStyle=color(76,.08+hash(g.seed,i+77)*.25);ctx.fill()}}
-function membranes(ctx:CanvasRenderingContext2D,g:Genome,phase:number){for(let k=0;k<4;k++){ctx.save();ctx.translate(Math.sin(k*4+g.phase)*.012,Math.cos(k*5+g.phase)*.01);organicPath(ctx,g,phase,.81+k*.065);const grad=ctx.createRadialGradient(-.24,-.3,.02,.04,.08,.9);grad.addColorStop(0,color(88,.34));grad.addColorStop(.42,color(62,.13));grad.addColorStop(1,color(26,.015));ctx.fillStyle=grad;ctx.fill();ctx.lineWidth=.004;ctx.strokeStyle=color(86,.17+k*.035);ctx.stroke();ctx.restore()}}
-function radiolaria(ctx:CanvasRenderingContext2D,g:Genome,phase:number){const n=g.appendages;for(let i=0;i<n;i++){const a=i/n*TAU+g.phase,r=.48+hash(g.seed,i)*.16,x=Math.cos(a),y=Math.sin(a);ctx.beginPath();ctx.moveTo(x*.07,y*.07);ctx.quadraticCurveTo(x*r*.64-y*.1,y*r*.64+x*.1,x*r,y*r);ctx.strokeStyle=color(82,.35+hash(g.seed,i+200)*.35);ctx.lineWidth=.0025+g.density*.002;ctx.stroke();for(let j=1;j<5;j++){const t=j/5,px=x*r*t,py=y*r*t;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-y*.04,py+x*.04);ctx.strokeStyle=color(72,.22);ctx.lineWidth=.0018;ctx.stroke()}}
- for(let j=0;j<3;j++){ctx.beginPath();for(let i=0;i<=240;i++){const a=i/240*TAU,r=.4+j*.12;const q=1+.1*Math.sin(g.lobes*a+g.seed+j);i?ctx.lineTo(Math.cos(a)*r*q*g.width,Math.sin(a)*r*q*g.elongation):ctx.moveTo(Math.cos(a)*r*q*g.width,Math.sin(a)*r*q*g.elongation)}ctx.closePath();ctx.strokeStyle=color(75,.19);ctx.lineWidth=.003;ctx.stroke()}}
-function amoeba(ctx:CanvasRenderingContext2D,g:Genome,phase:number){const n=g.chambers;for(let i=0;i<n;i++){const a=hash(g.seed,i)*TAU,rad=.12+hash(g.seed,i+90)*.46,x=Math.cos(a)*rad,y=Math.sin(a)*rad;ctx.beginPath();ctx.ellipse(x,y,.035+hash(g.seed,i+20)*.105,.035+hash(g.seed,i+30)*.085,a,.0,TAU);const gr=ctx.createRadialGradient(x-.018,y-.025,.002,x,y,.13);gr.addColorStop(0,color(86,.49));gr.addColorStop(.45,color(69,.2));gr.addColorStop(1,color(40,.035));ctx.fillStyle=gr;ctx.fill();ctx.strokeStyle=color(80,.35);ctx.lineWidth=.0025;ctx.stroke();ctx.beginPath();ctx.ellipse(x,y,.018,.014,a,0,TAU);ctx.fillStyle=color(48,.5);ctx.fill()}}
-function tentacles(ctx:CanvasRenderingContext2D,g:Genome,phase:number,family:Family){for(let i=0;i<g.appendages;i++){const a=i/g.appendages*TAU+g.phase,len=.5+hash(g.seed,i+45)*.45;ctx.beginPath();ctx.moveTo(Math.cos(a)*.12,Math.sin(a)*.12);ctx.bezierCurveTo(Math.cos(a+.4)*.22,Math.sin(a+.4)*.3,Math.cos(a-.3+phase*.025)*len*.8,Math.sin(a-.3+phase*.025)*len*.8,Math.cos(a+Math.sin(phase*TAU+i)*.018)*len,Math.sin(a)*len);ctx.strokeStyle=color(81,.28+g.density*.35);ctx.lineWidth=.0015+hash(g.seed,i+2)*.003;ctx.stroke();if(family==='Mycelia'){let x=Math.cos(a)*.35,y=Math.sin(a)*.35;for(let b=0;b<2;b++){const side=(b?1:-1)*(.04+hash(g.seed,i+b+300)*.12);ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+Math.cos(a+side)*.12,y+Math.sin(a+side)*.12,x+Math.cos(a+side)*.22,y+Math.sin(a+side)*.22);ctx.strokeStyle=color(75,.24);ctx.lineWidth=.002;ctx.stroke()}}}}
-function colonies(ctx:CanvasRenderingContext2D,g:Genome){const n=g.chambers;for(let i=0;i<n;i++){const a=i*2.399963+g.phase,r=.06+Math.sqrt(i/n)*.43,x=Math.cos(a)*r,y=Math.sin(a)*r,sz=.035+hash(g.seed,i+10)*.07;ctx.beginPath();ctx.arc(x,y,sz,0,TAU);const gr=ctx.createRadialGradient(x-sz*.3,y-sz*.35,.002,x,y,sz);gr.addColorStop(0,color(91,.55));gr.addColorStop(.55,color(68,.22));gr.addColorStop(1,color(35,.06));ctx.fillStyle=gr;ctx.fill();ctx.strokeStyle=color(84,.35);ctx.lineWidth=.002;ctx.stroke();ctx.beginPath();ctx.arc(x,y,sz*.22,0,TAU);ctx.fillStyle=color(50,.56);ctx.fill()}}
-export function renderOrganism(ctx:CanvasRenderingContext2D,g:Genome,size:number,phase=0,layers:Layers=allLayers){activeGenome=g;const{width,height}=ctx.canvas;ctx.clearRect(0,0,width,height);ctx.save();const b=organismBounds(g), margin=.12;const sx=width*(1-margin)/(b.maxX-b.minX),sy=height*(1-margin)/(b.maxY-b.minY),s=Math.min(sx,sy)/size;const cx=width/2-(b.minX+b.maxX)*.5*s,cy=height/2-(b.minY+b.maxY)*.5*s;ctx.translate(cx,cy);ctx.scale(s,s);const shadow=ctx.createRadialGradient(0,.08,.05,0,0,1.2);shadow.addColorStop(0,color(24,.16));shadow.addColorStop(1,color(12,0));ctx.fillStyle=shadow;ctx.fillRect(-1.5,-1.5,3,3);
- if(g.family==='Radiolaria')radiolaria(ctx,g,phase);if(g.family==='Amorphia')amoeba(ctx,g,phase);if(g.family==='Tentacularia'||g.family==='Mycelia')tentacles(ctx,g,phase,g.family);if(g.family==='Colonialia')colonies(ctx,g);if(g.family==='Anomalia'){radiolaria(ctx,g,phase);amoeba(ctx,{...g,chambers:Math.ceil(g.chambers*.45)},phase)}
- if(g.hybrid==='Mycelia'||g.hybrid==='Tentacularia')tentacles(ctx,{...g,appendages:Math.ceil(g.appendages*.55)},phase,g.hybrid)
- if(layers.membrane&&(g.family==='Amorphia'||g.family==='Colonialia'||g.material==='Vitreous'||g.material==='Membranous'))membranes(ctx,g,phase)
- if(layers.anatomy){ctx.save();ctx.globalCompositeOperation='multiply';for(let i=0;i<5;i++){const x=(hash(g.seed,i)-.5)*.75,y=(hash(g.seed,i+18)-.5)*.7;ctx.beginPath();ctx.ellipse(x,y,.07+hash(g.seed,i+24)*.11,.04+hash(g.seed,i+40)*.09,hash(g.seed,i+60)*TAU,0,TAU);ctx.fillStyle=color(36,.15);ctx.fill()}ctx.restore()}
- if(layers.surface)stipple(ctx,g,Math.floor(170+g.density*620));if(layers.filaments&&g.family!=='Radiolaria')tentacles(ctx,{...g,appendages:Math.ceil(g.appendages*.55)},phase,'Tentacularia')
- // Directional rim light and a compact internal organ lend depth without bloom.
- const shine=ctx.createLinearGradient(-.7,-.8,.65,.75);shine.addColorStop(0,color(94,.22));shine.addColorStop(.35,color(85,.035));shine.addColorStop(1,color(15,.19));organicPath(ctx,g,phase,.79);ctx.strokeStyle=shine;ctx.lineWidth=.009;ctx.stroke();const organ=ctx.createRadialGradient(-.08,-.12,.005,0,0,.22);organ.addColorStop(0,`hsla(${(g.hue+24)%360},65%,68%,.56)`);organ.addColorStop(.24,color(53,.3));organ.addColorStop(1,color(24,0));ctx.beginPath();ctx.ellipse(0,0,.16,.13,g.phase,0,TAU);ctx.fillStyle=organ;ctx.fill();ctx.restore()}
+/** Conservative normalized envelope for every geometry path, including the animated tip excursion and stroke allowance. */
+export function organismBounds(g: Genome): Bounds {
+  const body = 1.34,
+    tentacle =
+      g.family === "Tentacularia" ||
+      g.family === "Mycelia" ||
+      g.hybrid === "Tentacularia" ||
+      g.hybrid === "Mycelia" ||
+      (g.family !== "Radiolaria" && g.family !== "Anomalia")
+        ? 1.12
+        : 0;
+  const x = Math.max(body * g.width, tentacle) + 0.035,
+    y = Math.max(body * g.elongation, tentacle) + 0.035;
+  return { minX: -x, minY: -y, maxX: x, maxY: y };
+}
+function hash(seed: number, i: number) {
+  let x = Math.imul((seed + i) | 0, 0x45d9f3b);
+  x = (x ^ (x >>> 16)) * 0x45d9f3b;
+  x = (x ^ (x >>> 16)) * 0x45d9f3b;
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967295;
+}
+let activeGenome: Genome = {
+  seed: 1,
+  family: "Amorphia",
+  material: "Membranous",
+  hue: 190,
+  asymmetry: 0.3,
+  complexity: 0.5,
+  elongation: 1,
+  chambers: 8,
+  appendages: 8,
+  phase: 0,
+  lobes: 5,
+  density: 0.5,
+  width: 1,
+};
+function color(l: number, a: number) {
+  const s = activeGenome.material === "Mineralized" ? 12 : 32;
+  return `hsla(${activeGenome.hue},${s}%,${l}%,${a})`;
+}
+function organicPath(ctx: CanvasRenderingContext2D, g: Genome, phase: number, scale = 1, offset = 0) {
+  const pts = 280;
+  ctx.beginPath();
+  for (let i = 0; i <= pts; i++) {
+    const a = (i / pts) * TAU;
+    const noise =
+      1 +
+      0.095 * Math.sin(3 * a + g.seed * 0.01) +
+      0.055 * Math.sin(7 * a + g.phase) +
+      g.asymmetry * 0.14 * Math.sin((g.lobes + 1) * a + g.seed);
+    const r = scale * noise * (1 + 0.018 * Math.sin(phase * TAU + a * 2 + g.phase));
+    const x = Math.cos(a) * r * g.width + offset,
+      y = Math.sin(a) * r * g.elongation;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+function stipple(ctx: CanvasRenderingContext2D, g: Genome, count: number) {
+  for (let i = 0; i < count; i++) {
+    const a = hash(g.seed, i) * TAU,
+      r = Math.sqrt(hash(g.seed, i + count)) * 0.92;
+    ctx.beginPath();
+    ctx.ellipse(
+      Math.cos(a) * r * g.width,
+      Math.sin(a) * r * g.elongation,
+      0.0015 + hash(g.seed, i + 9) * 0.003,
+      0.0015 + hash(g.seed, i + 9) * 0.003,
+      0,
+      0,
+      TAU,
+    );
+    ctx.fillStyle = color(76, 0.08 + hash(g.seed, i + 77) * 0.25);
+    ctx.fill();
+  }
+}
+function membranes(ctx: CanvasRenderingContext2D, g: Genome, phase: number) {
+  for (let k = 0; k < 4; k++) {
+    ctx.save();
+    ctx.translate(Math.sin(k * 4 + g.phase) * 0.012, Math.cos(k * 5 + g.phase) * 0.01);
+    organicPath(ctx, g, phase, 0.81 + k * 0.065);
+    const grad = ctx.createRadialGradient(-0.24, -0.3, 0.02, 0.04, 0.08, 0.9);
+    grad.addColorStop(0, color(88, 0.34));
+    grad.addColorStop(0.42, color(62, 0.13));
+    grad.addColorStop(1, color(26, 0.015));
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 0.004;
+    ctx.strokeStyle = color(86, 0.17 + k * 0.035);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+function radiolaria(ctx: CanvasRenderingContext2D, g: Genome, phase: number) {
+  // Deterministic irregular lattice: paired depth shells joined by ribs, with tapered spines.
+  const nodes=Array.from({length:Math.max(22,g.chambers*3)},(_,i)=>{const a=hash(g.seed,i+600)*TAU,r=.18+Math.sqrt(hash(g.seed,i+800))*.46;return{x:Math.cos(a)*r*g.width,y:Math.sin(a)*r*g.elongation,depth:hash(g.seed,i+1100),i}})
+  for(const p of nodes){const near=nodes.filter(q=>q.i!==p.i).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)).slice(0,3);for(const q of near){if(q.i<p.i)continue;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo((p.x+q.x)*.5+(p.y-q.y)*.09,(p.y+q.y)*.5+(q.x-p.x)*.09,q.x,q.y);ctx.strokeStyle=color(58+p.depth*24,.3+p.depth*.25);ctx.lineWidth=.003+g.density*.003;ctx.stroke()}}
+  const n = g.appendages;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + g.phase,
+      r = 0.48 + hash(g.seed, i) * 0.16,
+      x = Math.cos(a),
+      y = Math.sin(a);
+    ctx.beginPath();
+    ctx.moveTo(x * 0.07, y * 0.07);
+    ctx.quadraticCurveTo(x * r * 0.64 - y * 0.1, y * r * 0.64 + x * 0.1, x * r, y * r);
+    ctx.strokeStyle = color(82, 0.35 + hash(g.seed, i + 200) * 0.35);
+    ctx.lineWidth = 0.0025 + g.density * 0.002;
+    ctx.stroke();
+    for (let j = 1; j < 5; j++) {
+      const t = j / 5,
+        px = x * r * t,
+        py = y * r * t;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - y * 0.04, py + x * 0.04);
+      ctx.strokeStyle = color(72, 0.22);
+      ctx.lineWidth = 0.0018;
+      ctx.stroke();
+    }
+  }
+  for (let j = 0; j < 2; j++) {
+    ctx.beginPath();
+    for (let i = 0; i <= 240; i++) {
+      const a = (i / 240) * TAU,
+        r = 0.4 + j * 0.12;
+      const q = 1 + 0.1 * Math.sin(g.lobes * a + g.seed + j);
+      i
+        ? ctx.lineTo(Math.cos(a) * r * q * g.width, Math.sin(a) * r * q * g.elongation)
+        : ctx.moveTo(Math.cos(a) * r * q * g.width, Math.sin(a) * r * q * g.elongation);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = color(75, 0.19);
+    ctx.lineWidth = 0.003;
+    ctx.stroke();
+  }
+}
+function amoeba(ctx: CanvasRenderingContext2D, g: Genome, phase: number) {
+  // Overlapping displaced compartments read as one fluid mass rather than isolated beads.
+  const n = Math.max(5,Math.ceil(g.chambers*.62));
+  ctx.save();ctx.globalAlpha=.38;
+  for(let i=0;i<n;i++){const a=hash(g.seed,i)*TAU,r=.12+hash(g.seed,i+90)*.32,x=Math.cos(a)*r,y=Math.sin(a)*r;ctx.beginPath();ctx.ellipse(x,y,.16+hash(g.seed,i+20)*.09,.13+hash(g.seed,i+30)*.08,a,0,TAU);ctx.fillStyle=color(57,.36);ctx.fill()}
+  ctx.restore();
+  for (let i = 0; i < n; i++) {
+    const a = hash(g.seed, i) * TAU,
+      rad = 0.12 + hash(g.seed, i + 90) * 0.46,
+      x = Math.cos(a) * rad,
+      y = Math.sin(a) * rad;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 0.035 + hash(g.seed, i + 20) * 0.105, 0.035 + hash(g.seed, i + 30) * 0.085, a, 0.0, TAU);
+    const gr = ctx.createRadialGradient(x - 0.018, y - 0.025, 0.002, x, y, 0.13);
+    gr.addColorStop(0, color(86, 0.49));
+    gr.addColorStop(0.45, color(69, 0.2));
+    gr.addColorStop(1, color(40, 0.035));
+    ctx.fillStyle = gr;
+    ctx.fill();
+    ctx.strokeStyle = color(80, 0.35);
+    ctx.lineWidth = 0.0025;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, 0.018, 0.014, a, 0, TAU);
+    ctx.fillStyle = color(48, 0.5);
+    ctx.fill();
+  }
+}
+function tentacles(ctx: CanvasRenderingContext2D, g: Genome, phase: number, family: Family) {
+  if(family==="Tentacularia"){
+    // Off-centre bell and visible oral arms establish a medusoid body before its fine tentacles.
+    const bell=ctx.createRadialGradient(-.09,-.17,.015,0,0,.38);bell.addColorStop(0,color(86,.48));bell.addColorStop(.55,color(58,.25));bell.addColorStop(1,color(25,.06));ctx.beginPath();ctx.ellipse(-.015,-.16,.30,.25,0,Math.PI,TAU);ctx.quadraticCurveTo(.22,.13,0,.09);ctx.quadraticCurveTo(-.23,.12,-.315,0);ctx.fillStyle=bell;ctx.fill();ctx.strokeStyle=color(81,.48);ctx.lineWidth=.008;ctx.stroke()
+    for(let i=0;i<5;i++){const x=-.2+i*.09;ctx.beginPath();ctx.moveTo(x,.015);ctx.bezierCurveTo(x-.08,.12,x+.09,.18,x+.02,.32);ctx.strokeStyle=color(67,.52);ctx.lineWidth=.008;ctx.stroke()}
+    for(let i=0;i<7;i++){const x=-.24+i*.08;ctx.beginPath();ctx.moveTo(x,-.28);ctx.bezierCurveTo(x-.10,-.48,x+.12,-.62,x+Math.sin(phase*TAU+i)*.05,-.88);ctx.strokeStyle=color(83,.34);ctx.lineWidth=.003+hash(g.seed,i)*.003;ctx.stroke()}
+  }
+  for (let i = 0; i < g.appendages; i++) {
+    const a = (i / g.appendages) * TAU + g.phase,
+      len = 0.5 + hash(g.seed, i + 45) * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 0.12, Math.sin(a) * 0.12);
+    ctx.bezierCurveTo(
+      Math.cos(a + 0.4) * 0.22,
+      Math.sin(a + 0.4) * 0.3,
+      Math.cos(a - 0.3 + phase * 0.025) * len * 0.8,
+      Math.sin(a - 0.3 + phase * 0.025) * len * 0.8,
+      Math.cos(a + Math.sin(phase * TAU + i) * 0.018) * len,
+      Math.sin(a) * len,
+    );
+    ctx.strokeStyle = color(81, 0.28 + g.density * 0.35);
+    ctx.lineWidth = 0.0015 + hash(g.seed, i + 2) * 0.003;
+    ctx.stroke();
+    if (family === "Mycelia") {
+      let x = Math.cos(a) * 0.35,
+        y = Math.sin(a) * 0.35;
+      for (let b = 0; b < 2; b++) {
+        const side = (b ? 1 : -1) * (0.04 + hash(g.seed, i + b + 300) * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(
+          x + Math.cos(a + side) * 0.12,
+          y + Math.sin(a + side) * 0.12,
+          x + Math.cos(a + side) * 0.22,
+          y + Math.sin(a + side) * 0.22,
+        );
+        ctx.strokeStyle = color(75, 0.24);
+        ctx.lineWidth = 0.002;
+        ctx.stroke();
+      }
+    }
+  }
+}
+function colonies(ctx: CanvasRenderingContext2D, g: Genome) {
+  const n = g.chambers;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.399963 + g.phase,
+      r = 0.06 + Math.sqrt(i / n) * 0.43,
+      x = Math.cos(a) * r,
+      y = Math.sin(a) * r,
+      sz = 0.035 + hash(g.seed, i + 10) * 0.07;
+    ctx.beginPath();
+    ctx.arc(x, y, sz, 0, TAU);
+    const gr = ctx.createRadialGradient(x - sz * 0.3, y - sz * 0.35, 0.002, x, y, sz);
+    gr.addColorStop(0, color(91, 0.55));
+    gr.addColorStop(0.55, color(68, 0.22));
+    gr.addColorStop(1, color(35, 0.06));
+    ctx.fillStyle = gr;
+    ctx.fill();
+    ctx.strokeStyle = color(84, 0.35);
+    ctx.lineWidth = 0.002;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, sz * 0.22, 0, TAU);
+    ctx.fillStyle = color(50, 0.56);
+    ctx.fill();
+  }
+}
+export function renderOrganism(
+  ctx: CanvasRenderingContext2D,
+  g: Genome,
+  size: number,
+  phase = 0,
+  layers: Layers = allLayers,
+) {
+  activeGenome = g;
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  const b = organismBounds(g),
+    margin = 0.12;
+  const sx = (width * (1 - margin)) / (b.maxX - b.minX),
+    sy = (height * (1 - margin)) / (b.maxY - b.minY),
+    s = Math.min(sx, sy) / size;
+  const cx = width / 2 - (b.minX + b.maxX) * 0.5 * s,
+    cy = height / 2 - (b.minY + b.maxY) * 0.5 * s;
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  const shadow = ctx.createRadialGradient(0, 0.08, 0.05, 0, 0, 1.2);
+  shadow.addColorStop(0, color(24, 0.16));
+  shadow.addColorStop(1, color(12, 0));
+  ctx.fillStyle = shadow;
+  ctx.fillRect(-1.5, -1.5, 3, 3);
+  if (g.family === "Radiolaria") radiolaria(ctx, g, phase);
+  if (g.family === "Amorphia") amoeba(ctx, g, phase);
+  if (g.family === "Tentacularia" || g.family === "Mycelia") tentacles(ctx, g, phase, g.family);
+  if (g.family === "Colonialia") colonies(ctx, g);
+  if (g.family === "Anomalia") {
+    radiolaria(ctx, g, phase);
+    amoeba(ctx, { ...g, chambers: Math.ceil(g.chambers * 0.45) }, phase);
+  }
+  if (g.hybrid === "Mycelia" || g.hybrid === "Tentacularia")
+    tentacles(ctx, { ...g, appendages: Math.ceil(g.appendages * 0.55) }, phase, g.hybrid);
+  if (
+    layers.membrane &&
+    (g.family === "Amorphia" || g.family === "Colonialia" || g.material === "Vitreous" || g.material === "Membranous")
+  )
+    membranes(ctx, g, phase);
+  if (layers.anatomy) {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    for (let i = 0; i < 5; i++) {
+      const x = (hash(g.seed, i) - 0.5) * 0.75,
+        y = (hash(g.seed, i + 18) - 0.5) * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(
+        x,
+        y,
+        0.07 + hash(g.seed, i + 24) * 0.11,
+        0.04 + hash(g.seed, i + 40) * 0.09,
+        hash(g.seed, i + 60) * TAU,
+        0,
+        TAU,
+      );
+      ctx.fillStyle = color(36, 0.15);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  if (layers.surface) stipple(ctx, g, Math.floor(170 + g.density * 620));
+  if (layers.filaments && g.family !== "Radiolaria")
+    tentacles(ctx, { ...g, appendages: Math.ceil(g.appendages * 0.55) }, phase, "Tentacularia");
+  // Directional rim light and a compact internal organ lend depth without bloom.
+  const shine = ctx.createLinearGradient(-0.7, -0.8, 0.65, 0.75);
+  shine.addColorStop(0, color(94, 0.22));
+  shine.addColorStop(0.35, color(85, 0.035));
+  shine.addColorStop(1, color(15, 0.19));
+  organicPath(ctx, g, phase, 0.79);
+  ctx.strokeStyle = shine;
+  ctx.lineWidth = 0.009;
+  ctx.stroke();
+  const organ = ctx.createRadialGradient(-0.08, -0.12, 0.005, 0, 0, 0.22);
+  organ.addColorStop(0, `hsla(${(g.hue + 24) % 360},65%,68%,.56)`);
+  organ.addColorStop(0.24, color(53, 0.3));
+  organ.addColorStop(1, color(24, 0));
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 0.16, 0.13, g.phase, 0, TAU);
+  ctx.fillStyle = organ;
+  ctx.fill();
+  ctx.restore();
+}

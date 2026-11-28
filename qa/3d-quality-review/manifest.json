@@ -1,0 +1,108 @@
+{
+  "mode": "3D morphology proof of concept",
+  "devicePixelRatio": 1,
+  "results": [
+    {
+      "family": "Radiolaria",
+      "subtype": "Sphaerica",
+      "material": "Mineralized",
+      "seed": 41023,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\sphaerica-41023.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Sphaerica · perforated geodesic shell · 180 surface cells · 36 ms build · 1.62 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Sphaerica",
+      "material": "Mineralized",
+      "seed": 99173,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\sphaerica-99173.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Sphaerica · perforated geodesic shell · 180 surface cells · 29 ms build · 1.62 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Segmentata",
+      "material": "Mineralized",
+      "seed": 17431,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\segmentata-17431.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Segmentata · perforated geodesic shell · 180 surface cells · 26 ms build · 1.72 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Segmentata",
+      "material": "Mineralized",
+      "seed": 80021,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\segmentata-80021.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Segmentata · perforated geodesic shell · 180 surface cells · 29 ms build · 1.75 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Spiralis",
+      "material": "Mineralized",
+      "seed": 63109,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\spiralis-63109.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Spiralis · perforated geodesic shell · 180 surface cells · 32 ms build · 1.61 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Spiralis",
+      "material": "Mineralized",
+      "seed": 24791,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\spiralis-24791.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Spiralis · perforated geodesic shell · 180 surface cells · 20 ms build · 1.61 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Abnormalis",
+      "material": "Mineralized",
+      "seed": 54187,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\abnormalis-54187.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Abnormalis · perforated geodesic shell · 180 surface cells · 19 ms build · 1.76 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Radiolaria",
+      "subtype": "Abnormalis",
+      "material": "Mineralized",
+      "seed": 77341,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\radiolaria\\abnormalis-77341.png",
+      "fps": "60 FPS · DPR 1",
+      "geometry": "Abnormalis · perforated geodesic shell · 180 surface cells · 30 ms build · 1.77 radius · DRAW 2 · TRI 39960"
+    },
+    {
+      "family": "Gyroid experiment",
+      "seed": 30491,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\gyroid-30491.png",
+      "geometry": "Gyroid isosurface · 20,488 triangles · 132 ms build · 2.17 radius · DRAW 1 · TRI 20488",
+      "fps": "49 FPS · DPR 1"
+    },
+    {
+      "family": "Gyroid experiment",
+      "seed": 88513,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\gyroid-88513.png",
+      "geometry": "Gyroid isosurface · 19,374 triangles · 132 ms build · 2.17 radius · DRAW 1 · TRI 19374",
+      "fps": "63 FPS · DPR 1"
+    },
+    {
+      "family": "Tentacularia",
+      "seed": 42355,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\tentacularia-baseline.png",
+      "fps": "57 FPS · DPR 1"
+    },
+    {
+      "family": "Amorphia",
+      "seed": 41911,
+      "path": "C:\\Users\\Irinella\\Desktop\\Bonobo Files\\Human Residue\\qa\\3d-quality-review\\amorphia-baseline.png",
+      "fps": "62 FPS · DPR 1"
+    }
+  ],
+  "errors": [
+    "console: Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
+  ],
+  "notes": "Renderer info reports the browser/WebGL adapter string; browser automation may use software rendering and does not establish user-device performance."
+}
