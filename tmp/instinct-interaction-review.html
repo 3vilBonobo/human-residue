@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Instinct interaction review</title>
+    <style>
+      main {
+        max-width: 1000px;
+        margin: auto;
+        padding: 30px 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module">
+      import { createApp, h, ref } from "vue";
+      import SensoryInstinct from "/src/public/SensoryInstinct.vue";
+      import "/src/public/style.css";
+      createApp({
+        setup() {
+          const choice = ref([0.5, 0.4, 0.5, 0.5, 0]);
+          return () =>
+            h(SensoryInstinct, {
+              choice: choice.value,
+              onUpdate: (value) => {
+                choice.value = value;
+              },
+            });
+        },
+      }).mount("#app");
+    </script>
+  </body>
+</html>

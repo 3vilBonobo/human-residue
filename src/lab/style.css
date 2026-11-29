@@ -1,10 +1,12 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Raleway:ital,wght@1,200&display=swap");
 :root {
-  font-family: "DM Sans", sans-serif;
+  font-family: Arial, Helvetica, sans-serif;
   color: #e7e6db;
   background: #090e0d;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --display-font: "Aptos Display", "Helvetica Neue", "Segoe UI Light", Arial, sans-serif;
+  --accent-font: "Raleway", var(--display-font);
 }
 * {
   box-sizing: border-box;
@@ -24,14 +26,13 @@ body {
   align-items: center;
   justify-content: space-between;
   font:
-    10px "DM Mono",
-    monospace;
+    10px Arial, Helvetica, sans-serif;
   letter-spacing: 0.1em;
   color: #77817a;
 }
 .brand {
   font:
-    12px "DM Sans",
+    12px Arial,
     sans-serif;
   color: #dddccf;
   text-decoration: none;
@@ -45,24 +46,23 @@ body {
 }
 .eyebrow {
   font:
-    9px "DM Mono",
-    monospace;
+    9px Arial, Helvetica, sans-serif;
   color: #9eaf9e;
   letter-spacing: 0.16em;
 }
 .intro h1,
 .collection h2 {
   font:
-    clamp(46px, 7vw, 88px) "Playfair Display",
-    serif;
-  font-weight: 400;
-  letter-spacing: -0.045em;
+    clamp(46px, 7vw, 88px) var(--display-font);
+  font-weight: 300;
+  letter-spacing: -0.055em;
   margin: 20px 0 10px;
 }
 .intro h1 em,
 .collection h2 em {
   color: #b2c6ac;
-  font-weight: 400;
+  font-family: var(--accent-font);
+  font-weight: 200;
 }
 .deck {
   color: #929a91;
@@ -95,8 +95,7 @@ body {
   justify-content: space-between;
   color: #9ba39a;
   font:
-    9px "DM Mono",
-    monospace;
+    9px Arial, Helvetica, sans-serif;
   letter-spacing: 0.1em;
 }
 .save {
@@ -108,8 +107,7 @@ body {
   color: #d9ded1;
   padding: 11px 15px;
   font:
-    10px "DM Mono",
-    monospace;
+    10px Arial, Helvetica, sans-serif;
   cursor: pointer;
 }
 .inspector {
@@ -118,15 +116,13 @@ body {
 }
 .inspector h2 {
   font:
-    32px "Playfair Display",
-    serif;
-  font-weight: 400;
+    32px var(--display-font);
+  font-weight: 300;
   margin: 34px 0 3px;
 }
 .latin {
   font:
-    italic 13px "Playfair Display",
-    serif;
+    italic 200 13px var(--accent-font);
   color: #9ca79b;
 }
 .copy {
@@ -147,20 +143,18 @@ body {
 }
 .stats span {
   font:
-    9px "DM Mono",
-    monospace;
+    9px Arial, Helvetica, sans-serif;
   color: #859087;
   letter-spacing: 0.08em;
 }
 .stats b {
   font:
-    17px "Playfair Display",
-    serif;
-  font-weight: 400;
+    17px var(--display-font);
+  font-weight: 300;
 }
 .stats b.material {
   font:
-    12px "DM Sans",
+    12px Arial,
     sans-serif;
   color: #c4cfbd;
 }
@@ -202,8 +196,7 @@ body {
   display: grid;
   gap: 6px;
   font:
-    8px "DM Mono",
-    monospace;
+    8px Arial, Helvetica, sans-serif;
   letter-spacing: 0.1em;
   color: #89938a;
 }
@@ -213,7 +206,7 @@ body {
   border: 1px solid #343c36;
   padding: 9px;
   font:
-    10px "DM Sans",
+    10px Arial,
     sans-serif;
 }
 .grid {
@@ -244,8 +237,7 @@ body {
   position: absolute;
   bottom: 9px;
   font:
-    8px "DM Mono",
-    monospace;
+    8px Arial, Helvetica, sans-serif;
   color: #9da69c;
 }
 .tile-index {
@@ -258,15 +250,15 @@ footer {
   border-top: 1px solid #252b28;
   padding: 20px 0 28px;
   font:
-    9px "DM Mono",
-    monospace;
+    9px Arial, Helvetica, sans-serif;
   letter-spacing: 0.1em;
   color: #89938a;
   display: flex;
   justify-content: space-between;
 }
 button:focus-visible,
-select:focus-visible {
+select:focus-visible,
+a:focus-visible {
   outline: 2px solid #c2d4b8;
   outline-offset: 3px;
 }

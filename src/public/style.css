@@ -14,6 +14,7 @@
   --line: #344039;
   --gold: #c9ad79;
   --display-font: "Aptos Display", "Helvetica Neue", "Segoe UI Light", Arial, sans-serif;
+  --accent-font: "Raleway", var(--display-font);
 }
 * {
   box-sizing: border-box;
@@ -126,7 +127,7 @@ button:hover {
   font-kerning: normal;
 }
 .identity-subtitle {
-  font-family: "Raleway", var(--display-font);
+  font-family: var(--accent-font);
   font-size: clamp(22px, 2.4vw, 30px);
   font-style: italic;
   font-weight: 200;
@@ -307,6 +308,68 @@ button:hover {
 }
 
 /* Participant journey */
+.path-choice {
+  flex: 1;
+  width: min(1000px, 100%);
+  margin: auto;
+  padding: clamp(52px, 9vh, 110px) 0 80px;
+}
+.path-choice h1 {
+  margin: 0;
+  font: 300 clamp(48px, 7vw, 86px)/1.05 var(--display-font);
+  letter-spacing: -0.065em;
+}
+.path-intro {
+  max-width: 590px;
+  margin: 22px 0 38px;
+  color: #c3cbc2;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.path-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
+}
+.path-option {
+  min-height: 260px;
+  padding: 30px;
+  border: 1px solid var(--line);
+  color: var(--paper);
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.path-option:hover,
+.path-option:focus-visible {
+  background: #121b17;
+  border-color: #829386;
+}
+.path-option .eyebrow {
+  margin-bottom: 20px;
+}
+.path-option strong {
+  font: 300 clamp(30px, 3vw, 42px)/1.15 var(--display-font);
+  letter-spacing: -0.055em;
+}
+.path-option > span:nth-child(3) {
+  max-width: 330px;
+  margin-top: 18px;
+  color: #b6c0b7;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.path-arrow {
+  margin-top: auto;
+  align-self: flex-end;
+  color: var(--gold);
+  font-size: 22px;
+}
 .journey {
   width: min(900px, 100%);
   margin: auto;
@@ -343,16 +406,13 @@ button:hover {
   margin: 48px 0 28px;
 }
 .prompt h1 {
-  font:
-    400 clamp(38px, 5vw, 60px)/1.12 Georgia,
-    serif;
-  letter-spacing: -0.035em;
+  font: 300 clamp(38px, 5vw, 60px)/1.12 var(--display-font);
+  letter-spacing: -0.055em;
   margin: 0;
 }
 .concept {
-  font:
-    italic 22px/1.45 Georgia,
-    serif;
+  font: italic 200 22px/1.45 var(--accent-font);
+  letter-spacing: 0.085em;
   color: #ccba95;
   margin: 18px 0 24px;
 }
@@ -365,6 +425,9 @@ button:hover {
   padding-top: 18px;
 }
 .gesture {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   width: 100%;
   height: min(42vh, 360px);
   border: 1px solid var(--line);
@@ -486,8 +549,9 @@ button:hover {
   background: transparent;
   color: var(--paper);
   font:
-    22px/1.6 Georgia,
-    serif;
+    22px/1.6 Arial,
+    Helvetica,
+    sans-serif;
   position: relative;
   z-index: 2;
 }
@@ -636,11 +700,9 @@ button:hover {
   margin-bottom: 20px;
 }
 .specimen-head h1 {
-  font:
-    400 clamp(34px, 4vw, 53px)/1.15 Georgia,
-    serif;
+  font: 300 clamp(34px, 4vw, 53px)/1.15 var(--display-font);
   margin: 0;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.055em;
 }
 .classify {
   font-size: 12px;
@@ -667,6 +729,51 @@ button:hover {
   height: 100%;
   display: block;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.viewer.viewer-expanded,
+.viewer:fullscreen {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+}
+.viewer.viewer-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  height: 100dvh;
+  overscroll-behavior: contain;
+}
+.viewer-expanded .view-tools,
+.viewer:fullscreen .view-tools {
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+.export-status {
+  line-height: 1.6;
+}
+.export-preview {
+  margin-top: 24px;
+}
+.export-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+  margin: 0 auto 24px;
+}
+.export-download {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.export-preview .actions {
+  flex-wrap: wrap;
+  gap: 16px;
 }
 .view-note {
   position: absolute;
@@ -693,9 +800,7 @@ button:hover {
   padding: 8px 0;
 }
 .species-name {
-  font:
-    italic 32px/1.2 Georgia,
-    serif;
+  font: italic 200 32px/1.2 var(--accent-font);
   margin: 0 0 12px;
 }
 .specimen-copy .eyebrow {
@@ -704,8 +809,9 @@ button:hover {
 }
 .specimen-copy > p:not(.eyebrow):not(.classify) {
   font:
-    17px/1.7 Georgia,
-    serif;
+    15px/1.8 Arial,
+    Helvetica,
+    sans-serif;
   color: #ced1c8;
 }
 .specimen-copy blockquote {
@@ -713,9 +819,7 @@ button:hover {
   padding-left: 17px;
   border-left: 1px solid #9d8b63;
   color: #c8b98f;
-  font:
-    italic 18px/1.6 Georgia,
-    serif;
+  font: italic 200 18px/1.6 var(--accent-font);
 }
 .influence {
   border-top: 1px solid var(--line);
@@ -738,9 +842,8 @@ button:hover {
   scroll-margin-top: 30px;
 }
 .preservation h2 {
-  font:
-    400 38px/1.2 Georgia,
-    serif;
+  font: 300 38px/1.2 var(--display-font);
+  letter-spacing: -0.055em;
   margin: 0;
 }
 .exports {
@@ -790,9 +893,7 @@ button:hover {
   overflow: hidden;
 }
 .genesis p {
-  font:
-    italic 20px Georgia,
-    serif;
+  font: italic 200 20px var(--accent-font);
   position: relative;
   z-index: 2;
   text-align: center;
@@ -887,23 +988,20 @@ button:hover {
   padding: clamp(26px, 5vw, 65px);
 }
 .modal h2 {
-  font:
-    400 clamp(30px, 4vw, 46px)/1.15 Georgia,
-    serif;
-  letter-spacing: -0.03em;
+  font: 300 clamp(30px, 4vw, 46px)/1.15 var(--display-font);
+  letter-spacing: -0.055em;
   margin: 0 0 36px;
 }
 .curatorial p {
   font:
-    18px/1.85 Georgia,
-    serif;
+    15px/1.8 Arial,
+    Helvetica,
+    sans-serif;
   color: #ced4ca;
   margin: 0 0 23px;
 }
 .curatorial-closing {
-  font:
-    italic 25px/1.6 Georgia,
-    serif;
+  font: italic 200 25px/1.6 var(--accent-font);
   color: #d0bb92;
   margin: 38px 0;
 }
@@ -932,6 +1030,15 @@ button:hover {
 
 /* Responsive layout */
 @media (max-width: 760px) {
+  .path-choice {
+    padding: 45px 0 55px;
+  }
+  .path-options {
+    grid-template-columns: 1fr;
+  }
+  .path-option {
+    min-height: 205px;
+  }
   .shell {
     padding: 18px 20px 16px;
   }

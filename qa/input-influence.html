@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Human Residue · input influence checks
+  </title>
+  <style>
+    body {
+      margin: 24px;
+      background: #0b100f;
+      color: #d6e1d9;
+      font: 14px system-ui;
+    }
+    h1 {
+      font: 30px Georgia;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    figure {
+      margin: 0;
+      border: 1px solid #33463b;
+    }
+    img {
+      display: block;
+      width: 100%;
+    }
+    figcaption {
+      padding: 12px;
+    }
+    #source {
+      position: fixed;
+      left: -1000px;
+      width: 480px;
+      height: 380px;
+    }
+    p {
+      color: #afc5b7;
+    }
+  </style>
+  <h1>Human input · controlled comparisons</h1>
+  <p>
+    Left: baseline. Right: one input channel changed. Geometry and finish seeds held constant; animation and orbit
+    disabled.
+  </p>
+  <p id="status" role="status">Preparing comparisons…</p>
+  <canvas id="source" aria-hidden="true"></canvas>
+  <main id="gallery"></main>
+  <script type="module">
+    import { genomeFromTrace } from "/src/engine/traces.ts";
+    import { SpecimenRenderer } from "/src/public/renderer.ts";
+    const engine = new SpecimenRenderer(document.querySelector("#source"));
+    engine.renderer.setPixelRatio(1);
+    engine.renderer.setSize(480, 380, false);
+    engine.camera.aspect = 480 / 380;
+    engine.camera.updateProjectionMatrix();
+    const base = {
+      gesture: [0.3, 0.2, 0.3, 0],
+      resonance: [0.2, 0.3, 0.2],
+      thought: "A trace.",
+      instinct: [0.5, 0.5, 0.5, 0.5, 0],
+      path: [
+        [0.5, 0.1],
+        [0.5, 0.3],
+        [0.5, 0.5],
+        [0.5, 0.7],
+        [0.5, 0.9],
+      ],
+    };
+    const studies = [
+      [
+        "Gesture path",
+        "Amorphia",
+        {
+          path: [
+            [0.1, 0.1],
+            [0.9, 0.3],
+            [0.1, 0.5],
+            [0.9, 0.7],
+            [0.1, 0.9],
+          ],
+        },
+      ],
+      ["Gesture reach", "Radiolaria", { gesture: [0.9, 0.2, 0.3, 0] }],
+      ["Voice spectrum", "Tentacularia", { resonance: [0.9, 0.9, 0.9] }],
+      [
+        "Thought structure",
+        "Colonialia",
+        {
+          thought:
+            "A thought carries many separate fragments through the darkness and another chamber waits beyond the last. Nothing has found its ending.",
+        },
+      ],
+      ["Held tension", "Mycelia", { instinct: [1, 0.5, 0.5, 1, 0] }],
+      ["Contact", "Amorphia", { instinct: [0.5, 0.5, 1, 0.5, 0] }],
+      ["Contraction phase", "Tentacularia", {}, 1.7],
+    ];
+    let failures = 0;
+    for (const [name, family, change, phase] of studies) {
+      const images = [];
+      for (const variant of [0, 1]) {
+        const trace = variant ? { ...base, ...change } : base,
+          g = genomeFromTrace(trace, 73);
+        g.seed = 41023;
+        g.family = family;
+        g.morphology = 0;
+        engine.set({
+          geometrySeed: 41023,
+          materialSeed: 9017,
+          genome: g,
+          options: { materialKey: 8, phase: variant ? (phase ?? 0) : 0, effects: { patterns: true } },
+          lighting: "studio",
+          exposure: 1,
+          animation: false,
+        });
+        const src = engine.capture();
+        images.push(src);
+        const figure = document.createElement("figure"),
+          image = new Image(),
+          caption = document.createElement("figcaption");
+        image.src = src;
+        image.alt = `${name}: ${variant ? "changed" : "baseline"}`;
+        caption.textContent = `${name} · ${variant ? "changed" : "baseline"} · ${g.chambers} chambers / ${g.appendages} appendages`;
+        figure.append(image, caption);
+        document.querySelector("#gallery").append(figure);
+      }
+      if (images[0] === images[1]) failures++;
+    }
+    engine.dispose();
+    document.querySelector("#source").remove();
+    document.querySelector("#status").textContent =
+      `${studies.length - failures} / ${studies.length} rendered comparisons differ · ${failures} failures`;
+  </script>
+</html>

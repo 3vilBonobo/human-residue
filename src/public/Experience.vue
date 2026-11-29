@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { chromaticHues, describeSpecimen } from "./specimen";
+import { describeSpecimen } from "./specimen";
+import { chooseNovelGenome, anatomyKey, measureGesture, type Trace } from "../engine/traces";
 import * as THREE from "three";
 import { createPublicSpecimen } from "./renderer";
+import { renderOrganism } from "../engine/render";
 import SensoryInstinct from "./SensoryInstinct.vue";
+import { openMicrophone, microphoneMessage } from "./microphone";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { createGenome, families, materials, type Family, type Genome, type Material } from "../engine/genome";
+import type { Genome } from "../engine/genome";
 
-type Trace = { gesture: number[]; resonance: number[]; thought: string; instinct: number[] };
 const trace = ref<Trace>({
   gesture: [0.55, 0.5, 0.48],
   resonance: [0.45, 0.5, 0.35],
   thought: "",
   instinct: [0.5, 0.4, 0.5, 0.5, 0],
 });
-const stage = ref(-1),
+const stage = ref(window.location.hash === "#choose" ? -2 : -1),
+  dimension = ref<"2d" | "3d" | null>(null),
   pointerDown = ref(false),
   gesturePoints = ref<{ x: number; y: number; t: number }[]>([]),
   thought = ref(""),
@@ -31,6 +34,7 @@ const stage = ref(-1),
   stageReady = ref(false),
   textHash = ref(0);
 const canvas = ref<HTMLCanvasElement | null>(null),
+  canvas2d = ref<HTMLCanvasElement | null>(null),
   surface = ref<HTMLCanvasElement | null>(null),
   active = ref<Genome | null>(null),
   micOn = ref(false),
@@ -39,6 +43,11 @@ const canvas = ref<HTMLCanvasElement | null>(null),
   about = ref(false),
   preservation = ref(false),
   aboutDialog = ref<HTMLDialogElement | null>(null);
+const exportImage = ref<{ url: string; file: File; shareable: boolean } | null>(null),
+  exportBusy = ref(false),
+  exportStatus = ref(""),
+  expandedViewer = ref(false),
+  nativeFullscreen = ref(false);
 const steps = ["Gesture", "Resonance", "Thought", "Instinct"],
   currentName = computed(() => (active.value ? species(active.value).name : "")),
   currentDesc = computed(() => (active.value ? species(active.value).description : ""));
@@ -49,38 +58,22 @@ let renderer: THREE.WebGLRenderer | undefined,
   root: THREE.Group,
   raf = 0,
   resize: ResizeObserver | undefined,
-  stream: MediaStream | undefined,
-  audio: AudioContext | undefined,
   analyser: AnalyserNode | undefined,
   clock = new THREE.Clock(),
   genome: Genome | undefined;
 let micRequest = 0,
   generationRequest = 0;
-const rand = (seed: number) => {
-  let x = seed >>> 0;
-  return () => {
-    x = (x + 0x6d2b79f5) >>> 0;
-    let t = x;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
+let micSession: ReturnType<typeof openMicrophone> | undefined;
+let gesturePointer: number | undefined,
+  gestureFrame = 0,
+  exportRequest = 0;
 const hashText = (s: string) => {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 };
 const species = (g: Genome) => describeSpecimen(g, paused.value || reduced);
-const formNames = [
-  "Radial lattice",
-  "Joined chambers",
-  "Bell and filaments",
-  "Branching network",
-  "Cellular colony",
-  "Interlaced loops",
-];
-const materialNames = ["Glassy", "Luminous", "Mineral", "Rough", "Membrane"];
+const recentAnatomies: string[] = [];
 async function showPreservation() {
   preservation.value = true;
   await nextTick();
@@ -149,39 +142,39 @@ function drawGesture() {
     ctx.fill();
   });
 }
+function beginGesture(e: PointerEvent) {
+  if (!e.isPrimary || e.button !== 0 || gesturePointer !== undefined) return;
+  gesturePointer = e.pointerId;
+  pointerDown.value = true;
+  (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+  point(e);
+}
+function endGesture(e?: PointerEvent) {
+  if (e && e.pointerId !== gesturePointer) return;
+  gesturePointer = undefined;
+  pointerDown.value = false;
+}
 function point(e: PointerEvent) {
-  if (!pointerDown.value || !surface.value) return;
+  if (!pointerDown.value || e.pointerId !== gesturePointer || !surface.value) return;
   const r = surface.value.getBoundingClientRect();
-  gesturePoints.value.push({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, t: e.timeStamp });
-  drawGesture();
+  if (!r.width || !r.height) return;
+  // Bound redraw cost on phones while retaining the complete drawing's extent.
+  if (gesturePoints.value.length >= 2048)
+    gesturePoints.value = gesturePoints.value.filter((_, i) => i % 2 === 0 || i === 2047);
+  gesturePoints.value.push({
+    x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+    y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+    t: e.timeStamp,
+  });
+  if (!gestureFrame)
+    gestureFrame = requestAnimationFrame(() => {
+      gestureFrame = 0;
+      drawGesture();
+    });
 }
 function finishGesture() {
-  pointerDown.value = false;
-  const p = gesturePoints.value;
-  if (p.length > 1) {
-    let distance = 0,
-      turn = 0;
-    for (let i = 1; i < p.length; i++) {
-      const a = p[i]!,
-        b = p[i - 1]!;
-      distance += Math.hypot(a.x - b.x, a.y - b.y);
-      if (i > 1) {
-        const z = p[i - 2]!;
-        turn += Math.abs(
-          Math.atan2(
-            (a.y - b.y) * (b.x - z.x) - (a.x - b.x) * (b.y - z.y),
-            (a.x - b.x) * (b.x - z.x) + (a.y - b.y) * (b.y - z.y),
-          ),
-        );
-      }
-    }
-    trace.value.gesture = [
-      Math.min(1, distance * 1.8),
-      Math.min(1, turn / Math.PI / 3),
-      Math.min(1, p.length / 300 + (distance / Math.max(0.1, (p[p.length - 1]!.t - p[0]!.t) / 1000)) * 0.1),
-      Math.atan2(p[p.length - 1]!.y - p[0]!.y, p[p.length - 1]!.x - p[0]!.x),
-    ];
-  } else trace.value.gesture = [0.4, 0.6, 0.2];
+  endGesture();
+  Object.assign(trace.value, measureGesture(gesturePoints.value));
   stage.value = 1;
 }
 async function startMic() {
@@ -192,35 +185,39 @@ async function startMic() {
   micStatus.value = "requesting";
   micState.value = "Requesting microphone permission…";
   try {
-    const input = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (request !== micRequest || stage.value !== 1) {
-      input.getTracks().forEach((t) => t.stop());
-      return;
-    }
-    stream = input;
-    const context = new AudioContext();
-    audio = context;
-    await context.resume();
+    const session = openMicrophone();
+    micSession = session;
+    const input = await session.ready;
     if (request !== micRequest || stage.value !== 1) return;
-    analyser = context.createAnalyser();
-    analyser.fftSize = 512;
-    context.createMediaStreamSource(input).connect(analyser);
+    analyser = input.analyser;
+    const interrupted = () => {
+      if (request !== micRequest) return;
+      stopMic();
+      micStatus.value = "unavailable";
+      micState.value = "Microphone interrupted. Tap Enable microphone to reconnect, or choose a resonance below.";
+    };
+    input.context.onstatechange = () => {
+      if (input.context.state !== "running") interrupted();
+    };
+    input.stream.getAudioTracks().forEach((track) => {
+      track.onended = interrupted;
+      track.onmute = interrupted;
+    });
     micOn.value = true;
     micStatus.value = "listening";
     micState.value = "Listening · make a sound to shape the specimen.";
-  } catch {
+  } catch (cause) {
     if (request !== micRequest) return;
     stopMic();
     micStatus.value = "unavailable";
-    micState.value = "Microphone unavailable or denied. Choose a resonance below or continue.";
+    micState.value = microphoneMessage(cause);
   }
 }
 function stopMic() {
   micRequest++;
-  stream?.getTracks().forEach((t) => t.stop());
-  stream = undefined;
-  if (audio && audio.state !== "closed") void audio.close().catch(() => {});
-  audio = undefined;
+  if (micSession) micSession.context.onstatechange = null;
+  micSession?.dispose();
+  micSession = undefined;
   analyser = undefined;
   micOn.value = false;
   audioLevel.value = 0;
@@ -241,6 +238,7 @@ function resonance(v: number[]) {
 function skipGesture() {
   gesturePoints.value = [];
   trace.value.gesture = [0.35, 0.4, 0.25];
+  trace.value.path = undefined;
   stage.value = 1;
 }
 function skipResonance() {
@@ -258,41 +256,7 @@ async function makeGenome() {
   const request = ++generationRequest;
   error.value = "";
   preservation.value = false;
-  const t = trace.value,
-    seed =
-      (hashText(t.thought) +
-        Math.round(t.gesture[0]! * 10007) +
-        Math.round(t.gesture[1]! * 1009) +
-        Math.round(t.resonance[0]! * 811) +
-        t.instinct.reduce((a, b) => a + Math.round(b * 101), 0) +
-        crypto.getRandomValues(new Uint32Array(1))[0]!) >>>
-      0;
-  const attraction = Math.min(5, Math.floor(t.instinct[1]! * 6)),
-    traceFamily = Math.min(
-      5,
-      Math.floor((t.gesture[1]! * 0.5 + t.resonance[1]! * 0.3 + ((t.thought.length % 17) / 17) * 0.2) * 6),
-    );
-  const family: Family = families[seed % 10 < 9 ? attraction : traceFamily]!;
-  const material: Material = materials[Math.min(materials.length - 1, Math.floor(t.instinct[2]! * materials.length))]!;
-  const g = createGenome(seed, family, material);
-  const palettes = [
-      [188, 202, 215],
-      [142, 166, 292],
-      [22, 350, 42],
-      [275, 195, 32],
-      [42, 28, 186],
-      [322, 176, 65],
-    ],
-    palette = palettes[Math.min(5, Math.floor(t.instinct[4]! * 6))]!;
-  g.hue = palette[0]!;
-  g.phase = t.gesture[3] ?? g.phase;
-  g.elongation = THREE.MathUtils.clamp(0.72 + t.gesture[0]! * 1.1, 0.72, 1.82);
-  g.asymmetry = THREE.MathUtils.clamp(0.12 + t.gesture[1]! * 0.78, 0.12, 0.9);
-  g.complexity = THREE.MathUtils.clamp(0.2 + t.resonance[1]! * 0.65 + t.thought.length / 500, 0.2, 1);
-  g.chambers = 5 + Math.floor((t.thought.length % 20) + t.instinct[0]! * 5);
-  g.appendages = 3 + Math.floor(t.gesture[2]! * 12 + t.resonance[2]! * 8);
-  g.density = 0.28 + t.instinct[3]! * 0.65;
-  g.width = 0.5 + t.instinct[0]! * 0.8;
+  const g = chooseNovelGenome(trace.value, crypto.getRandomValues(new Uint32Array(1))[0]!, recentAnatomies);
   active.value = g;
   genesis.value = true;
   stage.value = 5;
@@ -300,20 +264,29 @@ async function makeGenome() {
   genesisLine.value = "A trace begins to take form.";
   await nextTick();
   if (request !== generationRequest) return;
-  if (!renderer) {
-    genesis.value = false;
-    error.value = error.value || "The specimen viewer could not start. Try generating again.";
-    return;
+  if (dimension.value === "2d") {
+    lifeTime = 0;
+    rendering.value = !!canvas2d.value?.getContext("2d");
+    if (!rendering.value) error.value = "The 2D specimen viewer could not start. Try generating again.";
+    draw2d();
+  } else {
+    if (!renderer) {
+      genesis.value = false;
+      error.value = error.value || "The specimen viewer could not start. Try generating again.";
+      return;
+    }
+    build();
   }
-  build();
   if (!rendering.value) {
     genesis.value = false;
     return;
   }
-  renderer.render(scene, camera);
+  if (dimension.value === "3d") renderer!.render(scene, camera);
+  recentAnatomies.push(anatomyKey(g));
+  if (recentAnatomies.length > 4) recentAnatomies.shift();
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   if (request !== generationRequest) return;
-  const lines = ["The trace gathers into light.", "A membrane learns its edge.", "An unfamiliar presence holds."];
+  const lines = ["The quiet is changing.", "Something gathers in the dark.", "An unfamiliar presence holds."];
   if (!reduced)
     for (let i = 0; i < lines.length; i++) {
       await new Promise((r) => setTimeout(r, 520));
@@ -324,73 +297,23 @@ async function makeGenome() {
   stageReady.value = true;
   stage.value = 4;
 }
-let paletteMats: THREE.Material[] = [];
-let surfacePattern: THREE.CanvasTexture | undefined;
-function makeSurfacePattern(seed: number) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const x = c.getContext("2d")!,
-    r = rand(seed);
-  x.fillStyle = "#777";
-  x.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 850; i++) {
-    const px = r() * 128,
-      py = r() * 128,
-      v = Math.floor(70 + r() * 145);
-    x.fillStyle = `rgba(${v},${v},${v},${0.08 + r() * 0.26})`;
-    x.beginPath();
-    x.arc(px, py, 0.4 + r() * 2.5, 0, Math.PI * 2);
-    x.fill();
+let lifeTime = 0;
+function draw2d() {
+  const element = canvas2d.value;
+  const g = active.value;
+  if (!element || !g) return;
+  const bounds = element.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const width = Math.round(bounds.width * dpr);
+  const height = Math.round(bounds.height * dpr);
+  if (element.width !== width || element.height !== height) {
+    element.width = width;
+    element.height = height;
   }
-  for (let i = 0; i < 22; i++) {
-    x.strokeStyle = `rgba(220,230,225,${0.08 + r() * 0.17})`;
-    x.lineWidth = 0.4 + r() * 0.6;
-    x.beginPath();
-    const y = r() * 128;
-    x.moveTo(0, y);
-    x.bezierCurveTo(36, y + (r() - 0.5) * 28, 86, y + (r() - 0.5) * 28, 128, y + (r() - 0.5) * 36);
-    x.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 2);
-  return t;
+  const context = element.getContext("2d");
+  if (context) renderOrganism(context, g, 1, lifeTime * 0.12);
 }
-const mat = (color: number | THREE.Color, roughness = 0.38, metalness = 0.1, opacity = 1, emissive = 0) => {
-  const material = active.value?.material;
-  const translucent = material === "Vitreous" || material === "Membranous";
-  const surface = new THREE.MeshPhysicalMaterial({
-    color,
-    roughness: material === "Mineralized" ? 0.88 : material === "Engraved" ? 0.72 : roughness,
-    metalness: material === "Mineralized" ? 0.02 : metalness,
-    opacity: translucent ? (material === "Membranous" ? 0.64 : opacity) : 1,
-    transparent: translucent,
-    transmission: translucent ? 0.22 : 0,
-    thickness: 0.7,
-    clearcoat: translucent ? 0.42 : 0,
-    emissive: material === "Bioluminescent" ? color : emissive,
-    emissiveIntensity: material === "Bioluminescent" ? 0.5 : 0,
-    side: THREE.DoubleSide,
-  });
-  surface.bumpMap = surfacePattern ?? null;
-  surface.bumpScale = material === "Mineralized" ? 0.016 : 0.035;
-  surface.iridescence = material === "Vitreous" || material === "Membranous" ? 0.48 : 0;
-  surface.iridescenceIOR = 1.28;
-  return surface;
-};
-function tube(a: THREE.Vector3, b: THREE.Vector3, r: number, r2 = 0.003, colorMat?: THREE.Material) {
-  const d = b.clone().sub(a),
-    geo = new THREE.CylinderGeometry(r2, r * (0.6 + (active.value?.density ?? 0.5)), d.length(), 12, 3);
-  geo.translate(0, d.length() / 2, 0);
-  geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, colorMat ?? ivory);
-  m.position.copy(a);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-  root.add(m);
-  m.userData.pulse = true;
-  m.userData.phase = a.x * 3 + a.y * 4;
-}
-let ivory: THREE.Material;
 function build() {
   if (!scene || !active.value) return;
   rendering.value = false;
@@ -408,41 +331,10 @@ function build() {
         }
       });
     }
-    surfacePattern?.dispose();
-    surfacePattern = makeSurfacePattern(active.value.seed);
     root = new THREE.Group();
     scene.add(root);
-    const g = genome,
-      r = rand(g.seed),
-      palette = chromaticHues(g.hue);
-    paletteMats = [
-      mat(new THREE.Color().setHSL(palette[0]! / 360, 0.9, 0.43), 0.25, 0.14, 0.72, 0x063c58),
-      mat(new THREE.Color().setHSL(palette[1]! / 360, 0.92, 0.48), 0.28, 0.12, 0.92, 0x4b155d),
-      mat(new THREE.Color().setHSL(palette[2]! / 360, 0.9, 0.5), 0.23, 0.08, 1, 0x152b13),
-      mat(new THREE.Color().setHSL(palette[3]! / 360, 0.86, 0.52), 0.32, 0.18, 0.78, 0x332006),
-    ];
-    ivory = mat(0xd8d8cb, 0.48, 0.18);
-    const tissue = paletteMats[0]!,
-      gold = paletteMats[3]!,
-      blob = (x: number, y: number, z: number, s: number, m: THREE.Material) => {
-        const geo = new THREE.SphereGeometry(s, 40, 28);
-        const pos = geo.attributes.position;
-        for (let j = 0; j < pos.count; j++) {
-          const vx = pos.getX(j),
-            vy = pos.getY(j),
-            vz = pos.getZ(j),
-            w = 1 + (0.015 + g.complexity * 0.04) * Math.sin(vx * 17 + g.seed * 0.001) * Math.sin(vy * 13 + g.phase);
-          pos.setXYZ(j, vx * w + g.asymmetry * 0.04 * Math.sin(vy * 13 + g.phase), vy * w, vz * w);
-        }
-        geo.computeVertexNormals();
-        const o = new THREE.Mesh(geo, m);
-        o.position.set(x, y, z);
-        root.add(o);
-        o.userData.baseScale = o.scale.clone();
-        o.userData.pulse = true;
-        o.userData.phase = r() * 6;
-        return o;
-      };
+    lifeTime = 0;
+    const g = genome;
     root.add(createPublicSpecimen(g, { materialSeed: g.materialSeed ?? g.seed ^ 0x8da6b343 }));
     root.traverse((o) => {
       if (o.userData.pulse) o.userData.baseScale = o.scale.clone();
@@ -473,6 +365,10 @@ function animate() {
   raf = requestAnimationFrame(animate);
   if (document.hidden) return;
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (dimension.value === "2d" && active.value && canvas2d.value) {
+    if (!paused.value && !reduced) lifeTime += dt;
+    draw2d();
+  }
   if (analyser) {
     const data = new Uint8Array(analyser.frequencyBinCount),
       wave = new Uint8Array(analyser.fftSize);
@@ -488,7 +384,7 @@ function animate() {
         soundSamples.value > 12
           ? "Sound captured · your sound is shaping the specimen."
           : "Sound detected · gathering its resonance…";
-      trace.value.resonance = [rms, data[5]! / 255, data[32]! / 255];
+      trace.value.resonance = [rms / (rms + 0.08), data[5]! / 255, data[32]! / 255];
     } else {
       micStatus.value = soundSamples.value > 12 ? "captured" : "listening";
       micState.value =
@@ -497,12 +393,12 @@ function animate() {
   }
   if (!renderer) return;
   if (root && !paused.value && !reduced) {
-    root.rotation.y += dt * 0.12;
+    lifeTime += dt;
     root.scale
       .copy(root.userData.baseScale ?? new THREE.Vector3(1, 1, 1))
       .multiplyScalar(1 + 0.009 * Math.sin(clock.elapsedTime));
     root.traverse((o) => {
-      if (o.userData.surfaceUniforms) o.userData.surfaceUniforms.value = clock.elapsedTime;
+      if (o.userData.surfaceUniforms) o.userData.surfaceUniforms.value = lifeTime;
       if (o.userData.pulse) {
         if (!o.userData.baseScale) o.userData.baseScale = o.scale.clone();
         o.scale
@@ -515,11 +411,12 @@ function animate() {
   controls?.update();
   renderer.render(scene, camera);
 }
-async function start() {
+function start() {
+  stage.value = -2;
+}
+function chooseDimension(value: "2d" | "3d") {
+  dimension.value = value;
   stage.value = 0;
-  gesturePoints.value = [];
-  await nextTick();
-  drawGesture();
 }
 function back() {
   if (stage.value === 1) stage.value = 0;
@@ -529,6 +426,9 @@ function back() {
 }
 function restart() {
   generationRequest++;
+  clearExport();
+  expandedViewer.value = false;
+  endGesture();
   soundSamples.value = 0;
   micStatus.value = "inactive";
   stopMic();
@@ -551,6 +451,7 @@ function restart() {
     root.clear();
   }
   active.value = null;
+  dimension.value = null;
   stage.value = -1;
   trace.value = {
     gesture: [0.55, 0.5, 0.48],
@@ -561,18 +462,49 @@ function restart() {
   thought.value = "";
   choice.value = [0.5, 0.4, 0.5, 0.5, 0];
 }
-function exportPng(plate = false) {
-  if (!renderer || !active.value || !stageReady.value) return;
+function clearExport() {
+  exportRequest++;
+  if (exportImage.value) URL.revokeObjectURL(exportImage.value.url);
+  exportImage.value = null;
+  exportBusy.value = false;
+  exportStatus.value = "";
+}
+async function sharePng() {
+  const image = exportImage.value;
+  if (!image?.shareable) return;
   try {
-    renderer.render(scene, camera);
+    // The file is prepared already, so this call runs directly from the tap.
+    await navigator.share({ files: [image.file], title: "Human Residue" });
+    exportStatus.value = "Share sheet closed. You can also use Download PNG below.";
+  } catch (cause) {
+    exportStatus.value =
+      cause instanceof Error && cause.name === "AbortError"
+        ? "Sharing cancelled. Your image is still ready to save."
+        : "Sharing is unavailable. Use Download PNG or touch and hold the preview to save it.";
+  }
+}
+async function exportPng(plate = false) {
+  if ((!renderer && dimension.value !== "2d") || !active.value || !stageReady.value || exportBusy.value) return;
+  clearExport();
+  const request = exportRequest;
+  const filename = `human-residue-${active.value.seed}${plate ? "-archival-plate" : ""}.png`;
+  exportBusy.value = true;
+  exportStatus.value = "Preparing your image…";
+  try {
+    if (dimension.value === "3d") renderer!.render(scene, camera);
     const c = document.createElement("canvas");
     c.width = 1200;
     c.height = plate ? 1800 : 1200;
     const x = c.getContext("2d")!;
     x.fillStyle = "#0b100f";
     x.fillRect(0, 0, c.width, c.height);
-    const image = renderer.domElement,
-      box = plate ? { x: 90, y: 100, w: 1020, h: 900 } : { x: 40, y: 40, w: 1120, h: 1120 };
+    const box = plate ? { x: 90, y: 100, w: 1020, h: 900 } : { x: 40, y: 40, w: 1120, h: 1120 };
+    const image = dimension.value === "2d" ? document.createElement("canvas") : renderer!.domElement;
+    if (dimension.value === "2d") {
+      image.width = box.w;
+      image.height = box.h;
+      renderOrganism(image.getContext("2d")!, active.value, 1, lifeTime * 0.12);
+    }
     const scale = Math.min(box.w / image.width, box.h / image.height),
       w = image.width * scale,
       h = image.height * scale;
@@ -583,11 +515,11 @@ function exportPng(plate = false) {
       x.fillStyle = "#e5e2d8";
       x.font = "18px Arial";
       x.fillText("HUMAN RESIDUE / ARCHIVAL PLATE", 76, 1060);
-      x.font = "italic 56px Georgia";
+      x.font = "italic 200 56px Raleway, Arial, sans-serif";
       x.fillText(sp.name, 76, 1140);
       x.font = "20px Arial";
       x.fillText(`${g.family} · ${g.material} · HR-${g.seed.toString(16).toUpperCase()}`, 76, 1190);
-      x.font = "25px Georgia";
+      x.font = "25px Arial, Helvetica, sans-serif";
       let y = 1260,
         line = "";
       for (const word of sp.description.split(" ")) {
@@ -600,20 +532,77 @@ function exportPng(plate = false) {
       }
       x.fillText(line, 76, y);
       x.font = "19px Arial";
-      x.fillText("ORIGIN SEQUENCE  /  GESTURE → RESONANCE → THOUGHT → INSTINCT", 76, 1610);
+      x.fillText("EVIDENCE OF THE ENCOUNTER  /  GESTURE → RESONANCE → THOUGHT → INSTINCT", 76, 1610);
       x.fillText("A biology of the intangible. / A specimen of speculative life.", 76, 1680);
     }
-    const a = document.createElement("a");
-    a.download = `human-residue-${active.value.seed}${plate ? "-archival-plate" : ""}.png`;
-    a.href = c.toDataURL("image/png");
-    a.click();
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      c.toBlob((value) => (value ? resolve(value) : reject(new Error("PNG creation failed"))), "image/png"),
+    );
+    if (request !== exportRequest) return;
+    const file = new File([blob], filename, { type: "image/png" });
+    let shareable = false;
+    try {
+      shareable = !!navigator.canShare?.({ files: [file] });
+    } catch {
+      /* Download and preview remain available. */
+    }
+    exportImage.value = { file, url: URL.createObjectURL(blob), shareable };
+    exportStatus.value =
+      "Your image is ready. Use Download PNG, or touch and hold the preview to save it." +
+      (shareable ? " Save or share opens your device's available save options." : "");
+    await nextTick();
+    if (request !== exportRequest) return;
+    const link = document.querySelector<HTMLAnchorElement>(".export-download");
+    link?.click();
+    document.querySelector<HTMLElement>(".export-preview")?.focus();
   } catch {
-    error.value = "The image could not be saved. Please try again.";
+    if (request === exportRequest) exportStatus.value = "The image could not be prepared. Please try again.";
+  } finally {
+    if (request === exportRequest) exportBusy.value = false;
   }
 }
-function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else void canvas.value?.requestFullscreen();
+async function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      error.value = "Fullscreen could not close. Use your browser's exit control.";
+    }
+    return;
+  }
+  if (expandedViewer.value) {
+    expandedViewer.value = false;
+    return;
+  }
+  const viewer = (dimension.value === "2d" ? canvas2d.value : canvas.value)?.closest<HTMLElement>(".viewer");
+  if (!viewer) return;
+  if (document.fullscreenEnabled && viewer.requestFullscreen) {
+    try {
+      await viewer.requestFullscreen();
+      return;
+    } catch {
+      /* Use the expanded in-page view instead. */
+    }
+  }
+  expandedViewer.value = true;
+}
+function fullscreenChanged() {
+  nativeFullscreen.value = !!document.fullscreenElement;
+}
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") expandedViewer.value = false;
+}
+function onVisibilityChange() {
+  if (!document.hidden) return;
+  endGesture();
+  if (micSession) {
+    stopMic();
+    micState.value = "Microphone stopped while away. Tap Enable microphone to reconnect, or choose a resonance below.";
+  }
+}
+function redrawGesture() {
+  if (stage.value === 0) drawGesture();
+  if (dimension.value === "2d") draw2d();
 }
 function initializeViewer(element: HTMLCanvasElement) {
   if (renderer) return;
@@ -672,18 +661,32 @@ watch(
   },
   { flush: "post" },
 );
-onMounted(animate);
+onMounted(() => {
+  animate();
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  document.addEventListener("fullscreenchange", fullscreenChanged);
+  window.addEventListener("keydown", onKeydown);
+  window.addEventListener("resize", redrawGesture);
+});
 watch(thought, (value) => {
   textHash.value = hashText(value);
 });
 watch(stage, async (value) => {
+  if (value !== 1) stopMic();
+  endGesture();
   await nextTick();
   if (value === 0) drawGesture();
-  document.querySelector<HTMLElement>(".arrival h1,.prompt h1,.specimen-head h1")?.focus();
+  document.querySelector<HTMLElement>(".arrival h1,.path-choice h1,.prompt h1,.specimen-head h1")?.focus();
 });
 onUnmounted(() => {
   generationRequest++;
   cancelAnimationFrame(raf);
+  cancelAnimationFrame(gestureFrame);
+  clearExport();
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  document.removeEventListener("fullscreenchange", fullscreenChanged);
+  window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("resize", redrawGesture);
   resize?.disconnect();
   stopMic();
   controls?.dispose();
@@ -717,34 +720,51 @@ onUnmounted(() => {
         <small>FIG. 00 · ANATOMY BEFORE APPEARANCE</small>
       </div>
     </section>
+    <section v-else-if="stage === -2" class="path-choice">
+      <p class="eyebrow">01 — CHOOSE YOUR LAB</p>
+      <h1 tabindex="-1">Choose a dimension.</h1>
+      <p class="path-intro">Two ways to explore speculative life. Select a lab to begin your path.</p>
+      <div class="path-options">
+        <button class="path-option" @click="chooseDimension('2d')">
+          <span class="eyebrow">TWO DIMENSIONS</span>
+          <strong>2D experience</strong>
+          <span>Leave a gesture, resonance, thought and instinct to reveal your two-dimensional specimen.</span>
+          <span class="path-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="path-option" @click="chooseDimension('3d')">
+          <span class="eyebrow">THREE DIMENSIONS</span>
+          <strong>3D experience</strong>
+          <span>Leave a gesture, resonance, thought and instinct to reveal your three-dimensional specimen.</span>
+          <span class="path-arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <button class="text-button" @click="stage = -1">← Back to introduction</button>
+    </section>
     <section v-else-if="stage < 4" class="journey">
       <div class="journey-head">
         <span class="eyebrow">0{{ stage + 1 }} — {{ steps[stage] }}</span>
         <div class="progress" :aria-label="`Chapter ${stage + 1} of 4 human traces`" role="img">
           <i v-for="(_, i) in steps" :key="i" :class="{ on: i <= stage }"></i>
         </div>
-        <button class="quiet-button" @click="stage === 0 ? restart() : back()">← Back</button>
+        <button class="quiet-button" @click="stage === 0 ? (stage = -2) : back()">← Back</button>
       </div>
       <template v-if="stage === 0">
         <div class="prompt">
           <h1 tabindex="-1">The anatomy of movement.</h1>
           <p class="concept">Every movement inscribes a trace.</p>
           <p class="instruction" id="gesture-instruction">
-            Draw freely within the field. The rhythm, direction and curvature of your movements will influence the
-            anatomy of the resulting specimen.
+            Move through the dark. Leave a trace, then leave it behind.
           </p>
         </div>
         <canvas
           ref="surface"
           class="gesture"
-          @pointerdown="
-            pointerDown = true;
-            ($event.currentTarget as HTMLCanvasElement).setPointerCapture($event.pointerId);
-            point($event);
-          "
+          @pointerdown.prevent="beginGesture"
           @pointermove="point"
-          @pointerup="pointerDown = false"
-          @pointercancel="pointerDown = false"
+          @pointerup="endGesture"
+          @pointercancel="endGesture"
+          @lostpointercapture="endGesture"
+          @contextmenu.prevent
           aria-label="Drawing field: use mouse or touch; skip gesture to continue without drawing"
           aria-describedby="gesture-instruction"></canvas>
         <p class="capture" role="status">
@@ -817,9 +837,7 @@ onUnmounted(() => {
         <div class="prompt">
           <h1 tabindex="-1">The architecture of language.</h1>
           <p class="concept">Give form to something immaterial.</p>
-          <p class="instruction">
-            Leave a word, a thought or a fragment of memory. Its structural patterns will become part of the specimen.
-          </p>
+          <p class="instruction">Leave a word, a thought or a fragment of memory. It doesn't need an ending.</p>
         </div>
         <div class="thought-frame">
           <textarea
@@ -848,7 +866,7 @@ onUnmounted(() => {
           ><button class="primary" @click="submitThought">Continue <span aria-hidden="true">→</span></button>
         </div>
         <p class="privacy" id="thought-privacy">
-          Text structure informs the anatomy. Your words are not included in the exported artwork.
+          Leave something unfinished. Your words stay on this device and are not included in the artwork.
         </p>
       </template>
       <template v-else-if="stage === 3">
@@ -867,19 +885,31 @@ onUnmounted(() => {
         <button v-if="!genesis" class="quiet-button" @click="restart">Start again ↗</button>
       </div>
       <div class="specimen-grid">
-        <div class="viewer">
-          <canvas ref="canvas" aria-label="Three dimensional specimen; drag to rotate or use the view buttons"></canvas
-          ><span class="view-note">{{ stageReady ? "DRAG TO ROTATE · SCROLL TO ZOOM" : "RESOLVING ANATOMY" }}</span>
+        <div class="viewer" :class="{ 'viewer-expanded': expandedViewer }">
+          <canvas v-if="dimension === '2d'" ref="canvas2d" aria-label="Two dimensional procedural specimen"></canvas>
+          <canvas
+            v-else
+            ref="canvas"
+            aria-label="Three dimensional specimen; drag to rotate or use the view buttons"></canvas
+          ><span class="view-note">{{
+            stageReady
+              ? dimension === "2d"
+                ? "TWO-DIMENSIONAL SPECIMEN"
+                : "DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
+              : "RESOLVING ANATOMY"
+          }}</span>
           <div v-if="!stageReady" class="genesis" role="status">
             <div class="genesis-prism" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <p>{{ error ? "Generation interrupted." : genesisLine }}</p>
           </div>
           <div v-if="stageReady" class="view-tools">
             <button @click="paused = !paused">{{ paused ? "Resume" : "Pause" }}</button
-            ><button @click="root.rotation.y += 0.3">Rotate left</button
-            ><button @click="root.rotation.y -= 0.3">Rotate right</button
-            ><button @click="controls.reset()">Reset view</button
-            ><button @click="toggleFullscreen()">Fullscreen</button>
+            ><button v-if="dimension === '3d'" @click="root.rotation.y += 0.3">Rotate left</button
+            ><button v-if="dimension === '3d'" @click="root.rotation.y -= 0.3">Rotate right</button
+            ><button v-if="dimension === '3d'" @click="controls.reset()">Reset view</button
+            ><button :aria-pressed="expandedViewer || nativeFullscreen" @click="toggleFullscreen()">
+              {{ expandedViewer || nativeFullscreen ? "Exit fullscreen" : "Fullscreen" }}
+            </button>
           </div>
         </div>
         <aside v-if="stageReady" class="specimen-copy">
@@ -890,13 +920,9 @@ onUnmounted(() => {
           <p>{{ currentDesc }}</p>
           <blockquote>{{ active ? species(active).note : "" }}</blockquote>
           <div class="influence">
-            <h3 class="eyebrow">ORIGIN SEQUENCE</h3>
+            <h3 class="eyebrow">EVIDENCE OF THE ENCOUNTER</h3>
             <p>Gesture → resonance → thought → instinct</p>
-            <p>
-              Gesture informs body proportions and filament count. Sound levels and frequency bands contribute to the
-              synthetic genome. Text length informs chamber count. Attraction guides the lineage and light. Held tension
-              changes proportions and density. Contact influences the surface.
-            </p>
+            <p>A movement. A resonance. A thought. An instinct. Something of the encounter remains.</p>
             <p>Morphological lineage · {{ active?.family }}</p>
             <p>Specimen notes · a procedural interpretation of human traces.</p>
           </div>
@@ -914,8 +940,19 @@ onUnmounted(() => {
         <h2>Evidence of existence.</h2>
         <p class="concept">Preserve a fragment of the transformation.</p>
         <div class="exports">
-          <button @click="exportPng()">Download creature artwork <span>PNG</span></button
-          ><button @click="exportPng(true)">Download archival plate <span>PNG</span></button>
+          <button :disabled="exportBusy" @click="exportPng()">Download creature artwork <span>PNG</span></button
+          ><button :disabled="exportBusy" @click="exportPng(true)">Download archival plate <span>PNG</span></button>
+        </div>
+        <p v-if="exportStatus" class="export-status" role="status">{{ exportStatus }}</p>
+        <div v-if="exportImage" class="export-preview" tabindex="-1" aria-label="Prepared artwork and save options">
+          <img :src="exportImage.url" alt="Your prepared Human Residue PNG. Touch and hold to save the image." />
+          <div class="actions">
+            <a class="export-download primary" :href="exportImage.url" :download="exportImage.file.name"
+              >Download PNG</a
+            >
+            <button v-if="exportImage.shareable" class="primary" @click="sharePng">Save or share</button>
+            <button class="text-button" @click="clearExport">Close preview</button>
+          </div>
         </div>
         <p class="privacy">Animated export is not available in this edition.</p>
       </section>
@@ -942,7 +979,7 @@ onUnmounted(() => {
           </p>
           <p>
             Through four acts of interaction, fragments of human expression are translated into a synthetic genome.
-            Procedural systems interpret this genome as anatomy, generating unfamiliar organisms that inhabit the
+            Procedural systems interpret this genome as either a 2D illustration or a 3D organism, inhabiting the
             ambiguous territory between the organic and the artificial.
           </p>
           <p>
@@ -961,10 +998,9 @@ onUnmounted(() => {
         <div class="privacy-note">
           <h3>Privacy / local processing</h3>
           <p>
-            Microphone access is optional. Live audio signals, movement, text and visual selections are processed
-            locally in your browser without recording or transmission. Inputs remain in page memory until you start
-            again or close the page. Only an artwork or archival plate you choose to download is saved to your device.
-            The work does not access a camera.
+            In both paths, microphone access is optional; live audio, movement, text and visual selections are processed
+            locally without recording or transmission. Inputs remain in page memory until you start again or close the
+            page. Only artwork you choose to download is saved to your device. Neither path accesses a camera.
           </p>
         </div>
         <button class="text-button" @click="closeAbout">Close About</button>

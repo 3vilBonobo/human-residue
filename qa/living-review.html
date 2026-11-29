@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Human Residue · anatomy comparison
+  </title>
+  <style>
+    body {
+      background: #0b100f;
+      color: #dce4de;
+      font: 14px system-ui;
+      margin: 24px;
+    }
+    h1 {
+      font: 32px Georgia;
+      margin-bottom: 8px;
+    }
+    p {
+      color: #9baea3;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    figure {
+      margin: 0;
+      border: 1px solid #33453d;
+    }
+    img {
+      display: block;
+      width: 100%;
+    }
+    figcaption {
+      padding: 10px;
+      font-size: 12px;
+    }
+    small {
+      display: block;
+      color: #98b0a2;
+      margin-top: 5px;
+    }
+    #source {
+      width: 480px;
+      height: 380px;
+      position: fixed;
+      left: -1000px;
+    }
+    a {
+      color: #c9d8af;
+    }
+    @media (max-width: 650px) {
+      main {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+  <h1>Human Residue · growth studies</h1>
+  <p>
+    24 individuals · six lineages · four seeds per lineage · one shared renderer. Each row holds the material constant.
+  </p>
+  <p><a href="/lab-3d.html">Open the interactive laboratory</a></p>
+  <p id="status" role="status">Preparing specimens…</p>
+  <canvas id="source" aria-hidden="true"></canvas>
+  <main id="gallery"></main>
+  <script type="module">
+    import { createGenome, families } from "/src/engine/genome.ts";
+    import { SpecimenRenderer } from "/src/public/renderer.ts";
+    import { anatomyNames } from "/src/engine/morphology.ts";
+    const engine = new SpecimenRenderer(document.querySelector("#source"));
+    engine.renderer.setPixelRatio(1);
+    engine.renderer.setSize(480, 380, false);
+    engine.camera.aspect = 480 / 380;
+    engine.camera.updateProjectionMatrix();
+    for (const [row, family] of families.entries())
+      for (const [index, seed] of [73, 921, 41023, 604321].entries()) {
+        const g = createGenome(seed, family, row === 1 || row === 2 ? "Membranous" : "Mineralized");
+        g.hue = [188, 275, 142, 22, 42, 322][row];
+        const variant = index % 3;
+        engine.set({
+          geometrySeed: seed,
+          materialSeed: 9017,
+          genome: g,
+          options: { archetype: variant, materialKey: row === 1 || row === 2 ? 10 : 8, effects: { patterns: true } },
+          lighting: "studio",
+          exposure: 1,
+          animation: false,
+        });
+        const image = new Image();
+        image.src = engine.capture();
+        image.alt = `${family}: ${anatomyNames[family][variant]}, seed ${seed}`;
+        const figure = document.createElement("figure"),
+          caption = document.createElement("figcaption");
+        caption.textContent = `${family} · ${anatomyNames[family][variant]}`;
+        const detail = document.createElement("small");
+        detail.textContent = `Seed ${seed} · ${g.chambers} chambers · ${g.appendages} appendages`;
+        caption.append(detail);
+        figure.append(image, caption);
+        document.querySelector("#gallery").append(figure);
+      }
+    engine.dispose();
+    document.querySelector("#source").remove();
+    document.querySelector("#status").textContent = "24 / 24 specimens rendered";
+  </script>
+</html>

@@ -19,6 +19,12 @@ export interface Genome {
   density: number;
   width: number;
   hybrid?: Family;
+  morphology?: number;
+  branching?: number;
+  motionRate?: number;
+  motionAmplitude?: number;
+  spine?: [number, number][];
+  surfaceRoughness?: number;
 }
 export function random(seed: number) {
   let state = seed >>> 0;
