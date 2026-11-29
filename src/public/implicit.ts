@@ -19,22 +19,23 @@ const rng=(seed:number)=>{let s=seed>>>0;return()=>{s=(s+0x6d2b79f5)>>>0;let t=s
 type Segment={a:V,b:V,r:number}
 function coral(seed:number,variant:number):Segment[]{const random=rng(seed),segments:Segment[]=[];const grow=(a:V,dir:V,r:number,depth:number)=>{const bend:V=[dir[0]+(random()-.5)*.46,dir[1]+(random()-.5)*.22,dir[2]+(random()-.5)*.46],l=Math.hypot(...bend),step=.24+depth*.075,b:V=[a[0]+bend[0]/l*step,a[1]+bend[1]/l*step,a[2]+bend[2]/l*step];segments.push({a,b,r});if(depth){const spread=variant===1?.75:.5;for(let i=0;i<2;i++)grow(b,[bend[0]+(i?spread:-spread)*(random()*.8+.4),bend[1]+.18,bend[2]+(i?-spread:spread)*(random()*.8+.4)],r*.69,depth-1)}};for(let i=0;i<3;i++){const a=i*2.094;grow([Math.cos(a)*.08,-.73,Math.sin(a)*.08],[Math.cos(a)*.17,1,Math.sin(a)*.17],.105,4)}return segments}
 
-export type RenderOptions={materialSeed?:number;materialKey?:number;effects?:{spectral?:boolean;fresnel?:boolean;patterns?:boolean;displacement?:boolean;emission?:boolean};roughness?:number;metalness?:number;emission?:number;transmission?:number;iridescence?:number;lighting?:'studio'|'neutral'|'dramatic';exposure?:number;phase?:number}
+export type RenderOptions={materialSeed?:number;materialKey?:number;archetype?:number;effects?:{spectral?:boolean;fresnel?:boolean;patterns?:boolean;displacement?:boolean;emission?:boolean};roughness?:number;metalness?:number;emission?:number;transmission?:number;iridescence?:number;lighting?:'studio'|'neutral'|'dramatic';exposure?:number;phase?:number}
 export function sculptedOrganism(g:Genome,materials:[THREE.Material,THREE.Material,THREE.Material,THREE.Material],options:RenderOptions={}){
- const variant=g.seed%3, random=rng(g.seed), topology=rng(g.seed^0x581ad3), resolution=52, material=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.41,metalness:.04,clearcoat:.28,clearcoatRoughness:.34,side:THREE.DoubleSide}),field=new MarchingCubes(resolution,material,false,false,90000)
+ const variant=options.archetype??g.seed%3, random=rng(g.seed), topology=rng(g.seed^0x581ad3), resolution=52, material=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.41,metalness:.04,clearcoat:.28,clearcoatRoughness:.34,side:THREE.DoubleSide}),field=new MarchingCubes(resolution,material,false,false,90000)
  const matKey=(options.materialKey??options.materialSeed??g.seed)%11
  material.vertexColors=matKey===5||g.material==='Bioluminescent'||g.material==='Membranous'
- if(matKey===0||g.material==='Vitreous'){material.color.set('#b4bbd7');material.metalness=.88;material.roughness=.19;material.clearcoat=.75;material.iridescence=.8;material.iridescenceIOR=1.28}
- else if(matKey===1){material.color.set('#9aa2a7');material.metalness=.9;material.roughness=.34;material.bumpScale=.012}
+ if(matKey===0){material.color.set('#b4bbd7');material.metalness=.88;material.roughness=.19;material.clearcoat=.75;material.iridescence=.8;material.iridescenceIOR=1.28}
+ else if(matKey===1){material.color.set('#376f67');material.metalness=.78;material.roughness=.48;material.bumpScale=.022;material.iridescence=.08}
  else if(matKey===2){material.color.set('#17171b');material.metalness=.82;material.roughness=.2;material.clearcoat=1;material.emissive.set('#4a1608');material.emissiveIntensity=.035}
  else if(matKey===3){material.color.set('#986b48');material.metalness=.74;material.roughness=.46;material.iridescence=.12}
- else if(matKey===4){material.color.set('#c6d9e8');material.roughness=.12;material.metalness=.16;material.clearcoat=.8;material.iridescence=.72;material.iridescenceIOR=1.3;material.transmission=.22;material.thickness=.65}
+ else if(matKey===4){material.color.set('#8dbbd4');material.roughness=.18;material.metalness=.08;material.clearcoat=.8;material.iridescence=.72;material.iridescenceIOR=1.3;material.transmission=.06;material.thickness=.35;material.emissive.set('#103044');material.emissiveIntensity=.09}
  else if(matKey===5){material.color.set('#d6c8d6');material.roughness=.25;material.metalness=.12;material.iridescence=.42;material.clearcoat=.62}
  else if(matKey===6){material.color.set('#a9b1bd');material.roughness=.3;material.metalness=.58;material.flatShading=true}
  else if(matKey===7){material.color.set('#171a20');material.roughness=.13;material.metalness=.96;material.clearcoat=1;material.emissive.set('#301308');material.emissiveIntensity=.025}
- else if(g.material==='Mineralized'){material.color.set('#d2c9b4');material.roughness=.72;material.metalness=.04;material.clearcoat=.25}
- else if(g.material==='Bioluminescent'){material.color.set('#a2b9a5');material.roughness=.43;material.emissive.set('#24514d');material.emissiveIntensity=.12}
- else {material.color.set('#d2c0ad');material.roughness=.28;material.metalness=.12;material.iridescence=.22;material.clearcoat=.5}
+ else if(matKey===8){material.color.set('#d2c9b4');material.roughness=.72;material.metalness=.04;material.clearcoat=.25}
+ else if(matKey===9){material.color.set('#a2b9a5');material.roughness=.43;material.emissive.set('#24514d');material.emissiveIntensity=.12}
+ else {material.color.set('#c9b9ec');material.roughness=.16;material.metalness=.05;material.iridescence=.86;material.iridescenceIOR=1.3;material.clearcoat=.65;material.transmission=.36;material.thickness=.42}
+ const finishRandom=rng((options.materialSeed??g.seed)^0x34d8a91),hueJitter=(finishRandom()-.5)*.045;material.color.offsetHSL(hueJitter,(finishRandom()-.5)*.08,(finishRandom()-.5)*.04);material.roughness=Math.max(.03,Math.min(.95,material.roughness+(finishRandom()-.5)*.12))
  const time={value:options.phase??0},poreMap=new THREE.CanvasTexture((()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d')!;x.fillStyle='#aaa';x.fillRect(0,0,256,256);for(let i=0;i<900;i++){x.fillStyle=`rgba(15,25,24,${.08+random()*.35})`;x.beginPath();x.arc(random()*256,random()*256,.5+random()*2,0,Math.PI*2);x.fill()}return c})());poreMap.wrapS=poreMap.wrapT=THREE.RepeatWrapping;poreMap.repeat.set(2,2);if(matKey===1||g.material==='Engraved'){material.bumpMap=poreMap;material.bumpScale=.018}if(matKey===3){material.bumpMap=poreMap;material.bumpScale=.035}if(g.material==='Mineralized'){material.bumpMap=poreMap;material.bumpScale=.012}
  if(options.roughness!==undefined)material.roughness=options.roughness;if(options.metalness!==undefined)material.metalness=options.metalness;if(options.iridescence!==undefined)material.iridescence=options.iridescence;if(options.transmission!==undefined)material.transmission=options.transmission;if(options.emission!==undefined)material.emissiveIntensity=options.emission
  const effects=options.effects??{patterns:g.material==='Bioluminescent',displacement:g.material==='Bioluminescent'}
@@ -43,7 +44,7 @@ export function sculptedOrganism(g:Genome,materials:[THREE.Material,THREE.Materi
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLifePosition;\nuniform float uLifeTime;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>\nvLifePosition = position;\n${effects.displacement?'transformed += normal * (0.009 * sin(position.y * 13.0 + position.x * 7.0 + uLifeTime * 1.4));':''}`)
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vLifePosition;')
-   .replace('#include <map_fragment>',`#include <map_fragment>\n${effects.patterns?'vec3 qLife = vLifePosition * 21.0 + 1.2 * sin(vLifePosition.zxy * 13.0); float spots = sin(qLife.x) * sin(qLife.y) * sin(qLife.z); float veins = sin(vLifePosition.x * 34.0 + sin(vLifePosition.y * 17.0)) * sin(vLifePosition.z * 29.0 - vLifePosition.y * 12.0); float lifePattern = smoothstep(0.38, 0.82, spots) * 0.18 + smoothstep(0.72, 0.96, veins) * 0.08; diffuseColor.rgb *= 1.0 - lifePattern;':''}${effects.emission&&g.material==='Bioluminescent'?'totalEmissiveRadiance += diffuseColor.rgb * (smoothstep(0.74,0.96,spots) * 0.18);':''}`)
+   .replace('#include <map_fragment>',`#include <map_fragment>\n${(effects.patterns||effects.emission)?'vec3 qLife = vLifePosition * 21.0 + 1.2 * sin(vLifePosition.zxy * 13.0); float spots = sin(qLife.x) * sin(qLife.y) * sin(qLife.z); float veins = sin(vLifePosition.x * 34.0 + sin(vLifePosition.y * 17.0)) * sin(vLifePosition.z * 29.0 - vLifePosition.y * 12.0); float lifePattern = smoothstep(0.38, 0.82, spots) * 0.18 + smoothstep(0.72, 0.96, veins) * 0.08; diffuseColor.rgb *= 1.0 - lifePattern;':''}${effects.emission&&g.material==='Bioluminescent'?'totalEmissiveRadiance += diffuseColor.rgb * (smoothstep(0.74,0.96,spots) * 0.18);':''}`)
  }
  field.userData.surfaceUniforms=time
  const branches=g.family==='Mycelia'?coral(g.seed,variant):[]
@@ -118,7 +119,7 @@ export function sculptedOrganism(g:Genome,materials:[THREE.Material,THREE.Materi
  const organism=new THREE.Group()
  organism.add(field)
  const membraneEligible=(g.family==='Tentacularia'||g.family==='Amorphia'||g.family==='Anomalia')&&(g.material==='Vitreous'||g.material==='Membranous')
- const luminousEligible=g.material==='Bioluminescent'||matKey===2||matKey===7
+ const luminousEligible=g.material==='Bioluminescent'||matKey===2||matKey===7||matKey===9
  if(membraneEligible&&effects.spectral!==false)organism.add(spectralLayers(field.geometry,field.scale,g,palette))
  if(luminousEligible){const inner=new THREE.Mesh(field.geometry,new THREE.MeshBasicMaterial({color:palette[3],transparent:true,opacity:.28,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide}));inner.scale.copy(field.scale).multiplyScalar(.78);organism.add(inner)}
  organism.userData.archetype=g.family+' / field '+(variant+1)

@@ -7,7 +7,12 @@ import type { Genome } from '../engine/genome'
 export type LightingMode='studio'|'neutral'|'dramatic'
 export type SpecimenConfiguration={geometrySeed:number;materialSeed:number;genome:Genome;options:RenderOptions;lighting:LightingMode;exposure:number;animation:boolean}
 const dispose=(root:THREE.Object3D)=>root.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const m=o.material;Array.isArray(m)?m.forEach(x=>x.dispose()):m.dispose()}})
-export function createPublicSpecimen(g:Genome,options:RenderOptions={}){const h=chromaticHues(g.hue);const palette=h.map(v=>new THREE.MeshPhysicalMaterial({color:new THREE.Color().setHSL(v/360,.85,.48)})) as unknown as [THREE.Material,THREE.Material,THREE.Material,THREE.Material];return sculptedOrganism(g,palette,options)}
+const materialProfile:Record<Genome['material'],number>={Vitreous:4,Mineralized:8,Bioluminescent:9,Membranous:10,Engraved:1}
+export function createPublicSpecimen(g:Genome,options:RenderOptions={}){
+ const h=chromaticHues(g.hue)
+ const palette=h.map(v=>new THREE.MeshPhysicalMaterial({color:new THREE.Color().setHSL(v/360,.85,.48)})) as unknown as [THREE.Material,THREE.Material,THREE.Material,THREE.Material]
+ return sculptedOrganism(g,palette,{...options,materialKey:options.materialKey??materialProfile[g.material]})
+}
 export class SpecimenRenderer {
  readonly scene=new THREE.Scene(); readonly camera=new THREE.PerspectiveCamera(36,1,.1,100); readonly renderer:THREE.WebGLRenderer; readonly controls:OrbitControls
  private root?:THREE.Group; private resize?:ResizeObserver; private raf=0; private clock=new THREE.Clock(); private config?:SpecimenConfiguration
