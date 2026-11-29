@@ -48,4 +48,14 @@ The default entry point is `index.html` / `src/public/Experience.vue`. `src/publ
 
 The laboratories remain separate development entries: `vite build --mode laboratory` produces `dist-lab`; `vite build --mode 3d-lab` produces `dist-3d-lab`. The default build produces the public experience in `dist`.
 
+## GitHub Pages
+
+The public site is hosted at https://3vilbonobo.github.io/human-residue/.
+
+In the repository's **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**. The `Deploy to GitHub Pages` workflow runs on pushes to `master` and can also be started manually from the Actions tab. It installs locked dependencies, builds the public experience (including TypeScript checks), and deploys only `dist`.
+
+Vite's relative asset base (`base: "./"`) supports the `/human-residue/` project path. GitHub Pages must serve the compiled build; the repository's root `index.html` is a development entry that loads TypeScript source directly. Build output does not need to be committed.
+
+To check the production build locally, run `npm run build`, then `npm run preview`, and open the local URL printed by Vite. After deployment, check the workflow's deployment URL and confirm that **Leave a trace** opens the gesture step.
+
 The About composition contains the complete curatorial statement and a separate factual privacy explanation. The public interface uses system sans-serif and Georgia for local, editorial typography. Reduced-motion preferences disable procedural movement and camera auto-rotation; sound, text and gesture can all be skipped. The specimen viewer provides rotation buttons alongside pointer interaction.
