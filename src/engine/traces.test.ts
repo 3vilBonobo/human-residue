@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { genomeFromTrace, measureGesture, chooseNovelGenome, anatomyKey, type Trace } from './traces'
+import { families } from './genome'
 
 const base: Trace = { gesture:[.3,.2,.3,0], resonance:[.2,.3,.2], thought:'A trace remains.', instinct:[.5,.5,.5,.5,0] }
 describe('participant influence', () => {
@@ -35,7 +36,7 @@ describe('participant influence', () => {
       for(const impression of [0,.25,.5,.75])expect(genomeFromTrace({...base,instinct:[.5,impression,.5,.5,0]},entropy).family).toBe(lineage)
     }
     const generated=new Set(Array.from({length:60},(_,entropy)=>genomeFromTrace(base,entropy).family))
-    expect(generated.size).toBe(6)
+    expect(generated.size).toBe(families.length)
   })
   it('keeps gesture features stable under pointer event resampling', () => {
     const points=(n:number)=>Array.from({length:n},(_,i)=>({x:i/(n-1),y:.5,t:i/(n-1)*2000}))

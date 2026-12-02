@@ -2,13 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { describeSpecimen } from "./specimen";
 import { chooseNovelGenome, anatomyKey, measureGesture, type Trace } from "../engine/traces";
-import * as THREE from "three";
-import { createPublicSpecimen } from "./renderer";
 import { renderOrganism } from "../engine/render";
 import SensoryInstinct from "./SensoryInstinct.vue";
 import { openMicrophone, microphoneMessage } from "./microphone";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Genome } from "../engine/genome";
+import { anatomyReadout, speciesCatalog } from "../lab3d/species/catalog";
+import type { StudyKind } from "../lab3d/species/growth";
+import type { StudyView } from "../lab3d/species/study";
+import { chooseManifestation, specimenNotes } from "./manifestation";
 
 const trace = ref<Trace>({
   gesture: [0.55, 0.5, 0.48],
@@ -39,7 +40,9 @@ const canvas = ref<HTMLCanvasElement | null>(null),
   active = ref<Genome | null>(null),
   micOn = ref(false),
   error = ref(""),
-  rendering = ref(false),
+  canvasRevision = ref(0),
+  revealedKind = ref<StudyKind>(),
+  revealedAnatomy = ref(""),
   about = ref(false),
   preservation = ref(false),
   aboutDialog = ref<HTMLDialogElement | null>(null);
@@ -48,19 +51,23 @@ const exportImage = ref<{ url: string; file: File; shareable: boolean } | null>(
   exportStatus = ref(""),
   expandedViewer = ref(false),
   nativeFullscreen = ref(false);
-const steps = ["Gesture", "Resonance", "Thought", "Instinct"],
-  currentName = computed(() => (active.value ? species(active.value).name : "")),
-  currentDesc = computed(() => (active.value ? species(active.value).description : ""));
-let renderer: THREE.WebGLRenderer | undefined,
-  scene: THREE.Scene,
-  camera: THREE.PerspectiveCamera,
-  controls: OrbitControls,
-  root: THREE.Group,
-  raf = 0,
-  resize: ResizeObserver | undefined,
-  analyser: AnalyserNode | undefined,
-  clock = new THREE.Clock(),
-  genome: Genome | undefined;
+const steps = ["Gesture", "Resonance", "Thought", "Instinct"];
+const currentSpecimen = computed(() => {
+  const kind = revealedKind.value;
+  if (kind) return {
+    name: speciesCatalog[kind].label,
+    description: specimenNotes[kind],
+    note: revealedAnatomy.value,
+    classification: "Speculative lineage",
+  };
+  const g = active.value;
+  return g ? { ...describeSpecimen(g, paused.value || reduced), classification: g.family + " · " + g.material } : undefined;
+});
+let view: StudyView | undefined;
+let settleViewer: ((ready: boolean) => void) | undefined;
+let raf = 0;
+let frameTime = 0;
+let analyser: AnalyserNode | undefined;
 let micRequest = 0,
   generationRequest = 0;
 let micSession: ReturnType<typeof openMicrophone> | undefined;
@@ -72,7 +79,14 @@ const hashText = (s: string) => {
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 };
-const species = (g: Genome) => describeSpecimen(g, paused.value || reduced);
+const recentSpecies: StudyKind[] = [];
+watch(paused, value => view?.setAnimation(!value));
+function releaseViewer() {
+  settleViewer?.(false);
+  view?.dispose();
+  view = undefined;
+}
+watch(canvas, element => { if (!element) releaseViewer(); }, { flush: "post" });
 const recentAnatomies: string[] = [];
 async function showPreservation() {
   preservation.value = true;
@@ -256,7 +270,12 @@ async function makeGenome() {
   const request = ++generationRequest;
   error.value = "";
   preservation.value = false;
-  const g = chooseNovelGenome(trace.value, crypto.getRandomValues(new Uint32Array(1))[0]!, recentAnatomies);
+  const entropy = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  const g = chooseNovelGenome(trace.value, entropy, recentAnatomies);
+  const selection = dimension.value === "3d" ? chooseManifestation(trace.value, entropy, recentSpecies) : undefined;
+  revealedKind.value = undefined;
+  revealedAnatomy.value = "";
+  paused.value = false;
   active.value = g;
   genesis.value = true;
   stage.value = 5;
@@ -264,26 +283,59 @@ async function makeGenome() {
   genesisLine.value = "A trace begins to take form.";
   await nextTick();
   if (request !== generationRequest) return;
-  if (dimension.value === "2d") {
-    lifeTime = 0;
-    rendering.value = !!canvas2d.value?.getContext("2d");
-    if (!rendering.value) error.value = "The 2D specimen viewer could not start. Try generating again.";
-    draw2d();
-  } else {
-    if (!renderer) {
-      genesis.value = false;
-      error.value = error.value || "The specimen viewer could not start. Try generating again.";
-      return;
+  try {
+    if (selection) {
+      const mount = await speciesCatalog[selection.kind].load();
+      if (request !== generationRequest) return;
+      const forced = new URLSearchParams(location.search).has("fallback");
+      const start = (forceWebGL: boolean) => new Promise<boolean>(resolve => {
+        const element = canvas.value;
+        if (!element || request !== generationRequest) return resolve(false);
+        const timer = window.setTimeout(() => settle(false), 15000);
+        const settle = (ready: boolean) => {
+          window.clearTimeout(timer);
+          settleViewer = undefined;
+          resolve(ready);
+        };
+        settleViewer = settle;
+        try {
+          view = mount({ canvas: element, growth: selection.growth, trace: trace.value,
+            params: new URLSearchParams(forceWebGL ? "fallback" : ""),
+            report: result => { if (settleViewer === settle) settle(result === "WEBGPU" || result === "WEBGL 2"); } });
+        } catch (error) {
+          console.error(error);
+          settle(false);
+        }
+      });
+      let ready = await start(forced);
+      if (request !== generationRequest) return;
+      if (!ready && !forced) {
+        releaseViewer();
+        canvasRevision.value++;
+        await nextTick();
+        ready = await start(true);
+      }
+      if (request !== generationRequest) return;
+      if (!ready) throw new Error("The 3D viewer could not start.");
+      revealedKind.value = selection.kind;
+      revealedAnatomy.value = anatomyReadout(selection.kind, canvas.value!);
+      recentSpecies.push(selection.kind);
+      if (recentSpecies.length > 4) recentSpecies.shift();
+    } else {
+      lifeTime = 0;
+      if (!canvas2d.value?.getContext("2d")) throw new Error("The 2D viewer could not start.");
+      draw2d();
+      recentAnatomies.push(anatomyKey(g));
+      if (recentAnatomies.length > 4) recentAnatomies.shift();
     }
-    build();
-  }
-  if (!rendering.value) {
+  } catch (cause) {
+    if (request !== generationRequest) return;
+    releaseViewer();
     genesis.value = false;
+    error.value = "The specimen viewer could not start. Return to the encounters to try again.";
+    console.error(cause);
     return;
   }
-  if (dimension.value === "3d") renderer!.render(scene, camera);
-  recentAnatomies.push(anatomyKey(g));
-  if (recentAnatomies.length > 4) recentAnatomies.shift();
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   if (request !== generationRequest) return;
   const lines = ["The quiet is changing.", "Something gathers in the dark.", "An unfamiliar presence holds."];
@@ -314,57 +366,11 @@ function draw2d() {
   const context = element.getContext("2d");
   if (context) renderOrganism(context, g, 1, lifeTime * 0.12);
 }
-function build() {
-  if (!scene || !active.value) return;
-  rendering.value = false;
-  error.value = "";
-  try {
-    genome = active.value;
-    if (root) {
-      scene.remove(root);
-      root.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          const m = o.material;
-          if (Array.isArray(m)) m.forEach((x) => x.dispose());
-          else m.dispose();
-        }
-      });
-    }
-    root = new THREE.Group();
-    scene.add(root);
-    lifeTime = 0;
-    const g = genome;
-    root.add(createPublicSpecimen(g, { materialSeed: g.materialSeed ?? g.seed ^ 0x8da6b343 }));
-    root.traverse((o) => {
-      if (o.userData.pulse) o.userData.baseScale = o.scale.clone();
-    });
-    root.userData.baseScale = new THREE.Vector3(1, 1, 1);
-    root.scale.copy(root.userData.baseScale);
-    const sphere = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere());
-    if (!Number.isFinite(sphere.radius) || sphere.radius <= 0)
-      throw new Error("The generated specimen has no visible geometry.");
-    camera.position.set(
-      sphere.center.x,
-      sphere.center.y + 0.2,
-      sphere.center.z +
-        Math.max(2.8, sphere.radius * (g.family === "Tentacularia" ? 3.15 : g.family === "Mycelia" ? 3.25 : 2.95)),
-    );
-    camera.lookAt(sphere.center);
-    controls.target.copy(sphere.center);
-    controls.update();
-    controls.saveState();
-    root.userData.specimen = active.value.seed;
-    rendering.value = true;
-  } catch (e) {
-    error.value = `Specimen generation failed: ${e instanceof Error ? e.message : String(e)}`;
-    console.error(error.value, e);
-  }
-}
-function animate() {
+function animate(now = performance.now()) {
   raf = requestAnimationFrame(animate);
+  const dt = Math.min(Math.max(0, now - frameTime) / 1000, 0.05);
+  frameTime = now;
   if (document.hidden) return;
-  const dt = Math.min(clock.getDelta(), 0.05);
   if (dimension.value === "2d" && active.value && canvas2d.value) {
     if (!paused.value && !reduced) lifeTime += dt;
     draw2d();
@@ -391,25 +397,6 @@ function animate() {
         soundSamples.value > 12 ? "Sound captured · listening continues." : "Listening · waiting for sound.";
     }
   }
-  if (!renderer) return;
-  if (root && !paused.value && !reduced) {
-    lifeTime += dt;
-    root.scale
-      .copy(root.userData.baseScale ?? new THREE.Vector3(1, 1, 1))
-      .multiplyScalar(1 + 0.009 * Math.sin(clock.elapsedTime));
-    root.traverse((o) => {
-      if (o.userData.surfaceUniforms) o.userData.surfaceUniforms.value = lifeTime;
-      if (o.userData.pulse) {
-        if (!o.userData.baseScale) o.userData.baseScale = o.scale.clone();
-        o.scale
-          .copy(o.userData.baseScale)
-          .multiplyScalar(1 + 0.035 * Math.sin(clock.elapsedTime * 1.2 + o.userData.phase));
-      }
-    });
-  }
-  if (controls) controls.autoRotate = !paused.value && !reduced;
-  controls?.update();
-  renderer.render(scene, camera);
 }
 function start() {
   stage.value = -2;
@@ -439,17 +426,8 @@ function restart() {
   stageReady.value = false;
   soundSamples.value = 0;
   error.value = "";
-  if (root) {
-    root.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        const m = o.material;
-        if (Array.isArray(m)) m.forEach((x) => x.dispose());
-        else m.dispose();
-      }
-    });
-    root.clear();
-  }
+  releaseViewer();
+  revealedKind.value = undefined;
   active.value = null;
   dimension.value = null;
   stage.value = -1;
@@ -484,14 +462,13 @@ async function sharePng() {
   }
 }
 async function exportPng(plate = false) {
-  if ((!renderer && dimension.value !== "2d") || !active.value || !stageReady.value || exportBusy.value) return;
+  if ((!view && dimension.value !== "2d") || !active.value || !stageReady.value || exportBusy.value) return;
   clearExport();
   const request = exportRequest;
   const filename = `human-residue-${active.value.seed}${plate ? "-archival-plate" : ""}.png`;
   exportBusy.value = true;
   exportStatus.value = "Preparing your image…";
   try {
-    if (dimension.value === "3d") renderer!.render(scene, camera);
     const c = document.createElement("canvas");
     c.width = 1200;
     c.height = plate ? 1800 : 1200;
@@ -499,7 +476,7 @@ async function exportPng(plate = false) {
     x.fillStyle = "#0b100f";
     x.fillRect(0, 0, c.width, c.height);
     const box = plate ? { x: 90, y: 100, w: 1020, h: 900 } : { x: 40, y: 40, w: 1120, h: 1120 };
-    const image = dimension.value === "2d" ? document.createElement("canvas") : renderer!.domElement;
+    const image = dimension.value === "2d" ? document.createElement("canvas") : view!.capture();
     if (dimension.value === "2d") {
       image.width = box.w;
       image.height = box.h;
@@ -511,18 +488,19 @@ async function exportPng(plate = false) {
     x.drawImage(image, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
     if (plate) {
       const g = active.value,
-        sp = describeSpecimen(g, true);
+        sp = revealedKind.value ? currentSpecimen.value! : { ...describeSpecimen(g, true), classification: currentSpecimen.value!.classification };
       x.fillStyle = "#e5e2d8";
       x.font = "18px Arial";
       x.fillText("HUMAN RESIDUE / ARCHIVAL PLATE", 76, 1060);
       x.font = "italic 200 56px Raleway, Arial, sans-serif";
       x.fillText(sp.name, 76, 1140);
       x.font = "20px Arial";
-      x.fillText(`${g.family} · ${g.material} · HR-${g.seed.toString(16).toUpperCase()}`, 76, 1190);
+      x.fillText(sp.classification + " · HR-" + g.seed.toString(16).toUpperCase(), 76, 1190);
       x.font = "25px Arial, Helvetica, sans-serif";
       let y = 1260,
         line = "";
-      for (const word of sp.description.split(" ")) {
+      const description = revealedKind.value ? `${sp.note}. ${sp.description}` : sp.description;
+      for (const word of description.split(" ")) {
         const next = line ? line + " " + word : word;
         if (x.measureText(next).width > 1048) {
           x.fillText(line, 76, y);
@@ -604,63 +582,6 @@ function redrawGesture() {
   if (stage.value === 0) drawGesture();
   if (dimension.value === "2d") draw2d();
 }
-function initializeViewer(element: HTMLCanvasElement) {
-  if (renderer) return;
-  try {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0b100f");
-    camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-    renderer = new THREE.WebGLRenderer({
-      canvas: element,
-      preserveDrawingBuffer: true,
-      antialias: true,
-      alpha: false,
-      powerPreference: "low-power",
-    });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.9;
-    scene.add(new THREE.HemisphereLight(0xd8e1d8, 0x17201c, 1.15));
-    const key = new THREE.DirectionalLight(0xf5e5c9, 2.1);
-    key.position.set(-3, 4, 5);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8aa9a3, 1.15);
-    rim.position.set(3, -1, -4);
-    scene.add(rim);
-    controls = new OrbitControls(camera, element);
-    controls.enableDamping = true;
-    controls.autoRotate = !reduced;
-    controls.autoRotateSpeed = 0.22;
-    root = new THREE.Group();
-    scene.add(root);
-    resize = new ResizeObserver((es) => {
-      const b = es[0]?.contentRect;
-      if (!b || !renderer) return;
-      renderer.setSize(b.width, b.height, false);
-      camera.aspect = b.width / b.height;
-      camera.updateProjectionMatrix();
-    });
-    resize.observe(element);
-    if (active.value) build();
-  } catch (e) {
-    error.value = `WebGL could not start: ${e instanceof Error ? e.message : String(e)}`;
-    console.error(error.value, e);
-  }
-}
-watch(
-  canvas,
-  (element) => {
-    if (element) initializeViewer(element);
-    else {
-      resize?.disconnect();
-      controls?.dispose();
-      renderer?.dispose();
-      renderer = undefined;
-    }
-  },
-  { flush: "post" },
-);
 onMounted(() => {
   animate();
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -687,10 +608,8 @@ onUnmounted(() => {
   document.removeEventListener("fullscreenchange", fullscreenChanged);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("resize", redrawGesture);
-  resize?.disconnect();
   stopMic();
-  controls?.dispose();
-  renderer?.dispose();
+  releaseViewer();
 });
 </script>
 <template>
@@ -889,13 +808,15 @@ onUnmounted(() => {
           <canvas v-if="dimension === '2d'" ref="canvas2d" aria-label="Two dimensional procedural specimen"></canvas>
           <canvas
             v-else
+            :key="canvasRevision"
             ref="canvas"
+            tabindex="0"
             aria-label="Three dimensional specimen; drag to rotate or use the view buttons"></canvas
           ><span class="view-note">{{
             stageReady
               ? dimension === "2d"
                 ? "TWO-DIMENSIONAL SPECIMEN"
-                : "DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
+                : "TOUCH THE SPECIMEN · DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
               : "RESOLVING ANATOMY"
           }}</span>
           <div v-if="!stageReady" class="genesis" role="status">
@@ -904,9 +825,9 @@ onUnmounted(() => {
           </div>
           <div v-if="stageReady" class="view-tools">
             <button @click="paused = !paused">{{ paused ? "Resume" : "Pause" }}</button
-            ><button v-if="dimension === '3d'" @click="root.rotation.y += 0.3">Rotate left</button
-            ><button v-if="dimension === '3d'" @click="root.rotation.y -= 0.3">Rotate right</button
-            ><button v-if="dimension === '3d'" @click="controls.reset()">Reset view</button
+            ><button v-if="dimension === '3d'" @click="view?.rotate(0.3)">Rotate left</button
+            ><button v-if="dimension === '3d'" @click="view?.rotate(-0.3)">Rotate right</button
+            ><button v-if="dimension === '3d'" @click="view?.resetView()">Reset view</button
             ><button :aria-pressed="expandedViewer || nativeFullscreen" @click="toggleFullscreen()">
               {{ expandedViewer || nativeFullscreen ? "Exit fullscreen" : "Fullscreen" }}
             </button>
@@ -914,16 +835,16 @@ onUnmounted(() => {
         </div>
         <aside v-if="stageReady" class="specimen-copy">
           <p class="eyebrow">SPECIMEN HR—{{ active?.seed.toString(16).toUpperCase() }}</p>
-          <h2 class="species-name">{{ currentName }}</h2>
-          <p class="classify">{{ active?.family }} · {{ active?.material }}</p>
+          <h2 class="species-name">{{ currentSpecimen?.name }}</h2>
+          <p class="classify">{{ currentSpecimen?.classification }}</p>
           <h3 class="eyebrow">ANATOMICAL CHARACTERISTICS</h3>
-          <p>{{ currentDesc }}</p>
-          <blockquote>{{ active ? species(active).note : "" }}</blockquote>
+          <p>{{ currentSpecimen?.description }}</p>
+          <blockquote>{{ currentSpecimen?.note }}</blockquote>
           <div class="influence">
             <h3 class="eyebrow">EVIDENCE OF THE ENCOUNTER</h3>
             <p>Gesture → resonance → thought → instinct</p>
             <p>A movement. A resonance. A thought. An instinct. Something of the encounter remains.</p>
-            <p>Morphological lineage · {{ active?.family }}</p>
+            <p>Morphological lineage · {{ revealedKind ? currentSpecimen?.name : active?.family }}</p>
             <p>Specimen notes · a procedural interpretation of human traces.</p>
           </div>
           <button class="primary" :aria-expanded="preservation" @click="showPreservation">

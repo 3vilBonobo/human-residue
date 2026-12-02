@@ -1,4 +1,17 @@
-export const families = ["Radiolaria", "Amorphia", "Tentacularia", "Mycelia", "Colonialia", "Anomalia"] as const;
+export const families = [
+  "Radiolaria",
+  "Amorphia",
+  "Tentacularia",
+  "Mycelia",
+  "Colonialia",
+  "Anomalia",
+  "Carapacea",
+  "Siphonophora",
+  "Helicozoa",
+  "Echinida",
+  "Vermis",
+  "Cephalid",
+] as const;
 export type Family = (typeof families)[number];
 export const materials = ["Vitreous", "Bioluminescent", "Mineralized", "Engraved", "Membranous"] as const;
 export type Material = (typeof materials)[number];
@@ -38,7 +51,7 @@ export function random(seed: number) {
 }
 export function createGenome(seed: number, family?: Family, material?: Material): Genome {
   const r = random(seed),
-    f = family ?? families[Math.floor(r() * 6)]!,
+    f = family ?? families[Math.floor(r() * families.length)]!,
     m = material ?? materials[Math.floor(r() * 5)]!;
   return {
     seed: seed >>> 0,

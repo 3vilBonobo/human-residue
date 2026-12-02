@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { createGenome, families, type Genome } from "../engine/genome";
 import { createLivingOrganism, colonize } from "./living";
+import { CreatureBehaviour } from "./behavior";
 
 function fingerprint(g: Genome, materialSeed = 91) {
   const root = createLivingOrganism(g, { materialSeed });
@@ -20,6 +21,61 @@ function fingerprint(g: Genome, materialSeed = 91) {
   return { hash, vertices };
 }
 describe("living anatomy", () => {
+  it.each(["Helicozoa", "Cephalid"] as const)("moves only the contacted %s limb and leaves its attachment fixed", (family) => {
+    const g = { ...createGenome(41911, family), morphology: 0 };
+    const organism = createLivingOrganism(g);
+    const meshes: THREE.Mesh[] = [];
+    organism.traverse(object => { if (object instanceof THREE.Mesh) meshes.push(object); });
+    const before = meshes.map(mesh => Array.from(mesh.geometry.getAttribute("position").array));
+    const center = new THREE.Box3().setFromObject(organism).getCenter(new THREE.Vector3());
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+    camera.position.copy(center).add(new THREE.Vector3(1, 0.4, 5));
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    organism.updateMatrixWorld(true);
+    const behavior = new CreatureBehaviour(organism, g);
+    const ray = new THREE.Raycaster();
+    const cursor = new THREE.Vector2(0.98, 0.98);
+    behavior.disturb(cursor, camera);
+    expect(behavior.reacting).toBe(false);
+    let selected = -1;
+    for (const [index, mesh] of meshes.entries()) {
+      if (!mesh.userData.bend) continue;
+      const positions = mesh.geometry.getAttribute("position");
+      for (let vertex = 13; vertex < positions.count; vertex += 7) {
+        const projected = new THREE.Vector3().fromBufferAttribute(positions, vertex).project(camera);
+        cursor.set(projected.x, projected.y);
+        ray.setFromCamera(cursor, camera);
+        if (ray.intersectObject(organism, true)[0]?.object !== mesh) continue;
+        selected = index;
+        break;
+      }
+      if (selected !== -1) break;
+    }
+    expect(selected).toBeGreaterThan(-1);
+    behavior.disturb(cursor, camera);
+    behavior.update(0.04);
+    behavior.update(0.04);
+    for (const [index, mesh] of meshes.entries()) {
+      const positions = Array.from(mesh.geometry.getAttribute("position").array);
+      if (index === selected) {
+        expect(positions).not.toEqual(before[index]);
+        expect(positions.slice(0, 39)).toEqual(before[index]!.slice(0, 39));
+      } else {
+        expect(positions).toEqual(before[index]);
+      }
+    }
+    expect(organism.position.lengthSq()).toBe(0);
+    expect(organism.scale.toArray()).toEqual([1, 1, 1]);
+    for (let frame = 0; frame < 180; frame++) behavior.update(1 / 60);
+    expect(behavior.reacting).toBe(false);
+    expect(Array.from(meshes[selected]!.geometry.getAttribute("position").array)).toEqual(before[selected]);
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      materials.forEach(material => material.dispose());
+    }
+  });
   it("makes finite, bounded geometry for every family and body plan", () => {
     for (const family of families)
       for (const morphology of [0, 1, 2]) {
@@ -37,7 +93,7 @@ describe("living anatomy", () => {
           }
         });
       }
-  });
+  }, 12000);
   it("reproduces geometry and keeps material randomness separate", () => {
     const g = createGenome(951, "Tentacularia");
     expect(fingerprint(g, 1)).toEqual(fingerprint(g, 992));

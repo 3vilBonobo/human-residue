@@ -2,9 +2,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { createGenome, families, materials, type Family, type Material } from "../engine/genome";
 import { SpecimenRenderer, type LightingMode, type SpecimenConfiguration } from "../public/renderer";
-import { genomeFromTrace } from "../engine/traces";
+import { genomeFromTrace, type Trace } from "../engine/traces";
 import type { Genome } from "../engine/genome";
 import { anatomyNames, anatomyVariant } from "../engine/morphology";
+import WebGPUStudy from "./WebGPUStudy.vue";
+import SpeciesStudy from "./SpeciesStudy.vue";
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const geometrySeed = ref(41023),
@@ -63,30 +65,28 @@ const paths: Record<string, [number, number][]> = {
   ],
 };
 
+const studyTrace = computed<Trace>(() => ({
+  gesture: [
+    gestureReach.value,
+    gestureShape.value === "straight" ? 0.1 : gestureShape.value === "curve" ? 0.5 : 0.9,
+    gestureSpeed.value,
+    phase.value,
+  ],
+  path: paths[gestureShape.value],
+  resonance: [voiceLevel.value, voiceDetail.value, voiceDetail.value],
+  thought: inputThought.value,
+  instinct: [
+    inputBreadth.value,
+    families.indexOf(family.value) / families.length,
+    materials.indexOf(material.value) / 5,
+    inputDensity.value,
+    0,
+  ],
+}));
 const genome = computed(() => {
   if (importedGenome.value) return importedGenome.value;
   const g = tracePreview.value
-    ? genomeFromTrace(
-        {
-          gesture: [
-            gestureReach.value,
-            gestureShape.value === "straight" ? 0.1 : gestureShape.value === "curve" ? 0.5 : 0.9,
-            gestureSpeed.value,
-            phase.value,
-          ],
-          path: paths[gestureShape.value],
-          resonance: [voiceLevel.value, voiceDetail.value, voiceDetail.value],
-          thought: inputThought.value,
-          instinct: [
-            inputBreadth.value,
-            families.indexOf(family.value) / 6,
-            materials.indexOf(material.value) / 5,
-            inputDensity.value,
-            0,
-          ],
-        },
-        geometrySeed.value,
-      )
+    ? genomeFromTrace(studyTrace.value, geometrySeed.value)
     : createGenome(geometrySeed.value, family.value, material.value);
   g.family = family.value;
   g.hue = hue.value;
@@ -209,6 +209,7 @@ onUnmounted(() => engine?.dispose());
         Compare anatomy across seeds, or hold the seed fixed and change one human input. This canvas uses the public
         organism factory.
       </p>
+      <a class="species-jump" href="#species-lab">Explore WebGPU species</a>
     </section>
     <section class="stage">
       <canvas ref="canvas" aria-label="Art Director specimen viewer"></canvas>
@@ -279,27 +280,26 @@ onUnmounted(() => engine?.dispose());
       @input="importedGenome = null"
       @change="importedGenome = null">
       <label><input v-model="tracePreview" type="checkbox" /> HUMAN INPUT STUDY</label>
-      <template v-if="tracePreview">
-        <label
-          >GESTURE PATH<select v-model="gestureShape">
-            <option>straight</option>
-            <option>curve</option>
-            <option>zigzag</option>
-          </select></label
-        >
-        <label>GESTURE REACH<input v-model.number="gestureReach" type="range" min="0" max="1" step=".05" /></label>
-        <label>GESTURE SPEED<input v-model.number="gestureSpeed" type="range" min="0" max="1" step=".05" /></label>
-        <label>VOICE LEVEL<input v-model.number="voiceLevel" type="range" min="0" max="1" step=".05" /></label>
-        <label>VOICE DETAIL<input v-model.number="voiceDetail" type="range" min="0" max="1" step=".05" /></label>
-        <label>BREADTH<input v-model.number="inputBreadth" type="range" min="0" max="1" step=".05" /></label>
-        <label>DENSITY<input v-model.number="inputDensity" type="range" min="0" max="1" step=".05" /></label>
-        <label>THOUGHT<input v-model="inputThought" type="text" /></label>
-        <p>
-          {{ genome.chambers }} chambers · {{ genome.appendages }} appendages ·
-          {{ genome.motionRate?.toFixed(2) }} rhythm rate. Pause animation for a still comparison.
-        </p>
-      </template>
+      <label
+        >GESTURE PATH<select v-model="gestureShape">
+          <option>straight</option>
+          <option>curve</option>
+          <option>zigzag</option>
+        </select></label
+      >
+      <label>GESTURE REACH<input v-model.number="gestureReach" type="range" min="0" max="1" step=".05" /></label>
+      <label>GESTURE SPEED<input v-model.number="gestureSpeed" type="range" min="0" max="1" step=".05" /></label>
+      <label>VOICE LEVEL<input v-model.number="voiceLevel" type="range" min="0" max="1" step=".05" /></label>
+      <label>VOICE DETAIL<input v-model.number="voiceDetail" type="range" min="0" max="1" step=".05" /></label>
+      <label>BREADTH<input v-model.number="inputBreadth" type="range" min="0" max="1" step=".05" /></label>
+      <label>DENSITY<input v-model.number="inputDensity" type="range" min="0" max="1" step=".05" /></label>
+      <label>THOUGHT<input v-model="inputThought" type="text" /></label>
+      <p v-if="tracePreview">
+        {{ genome.chambers }} chambers · {{ genome.appendages }} appendages ·
+        {{ genome.motionRate?.toFixed(2) }} rhythm rate. Pause animation for a still comparison.
+      </p>
     </section>
+    <SpeciesStudy :trace="studyTrace" :seed="geometrySeed" :animation="animation" />
     <section class="config">
       <textarea
         v-model="configText"
@@ -307,6 +307,7 @@ onUnmounted(() => engine?.dispose());
         placeholder="Exported configuration JSON appears here"></textarea
       ><button @click="importJson">IMPORT JSON</button>
     </section>
+    <WebGPUStudy />
     <footer class="notes">
       <span>ONE SHARED ENGINE · {{ animation ? "ANIMATION ACTIVE" : "ANIMATION FROZEN" }}</span
       ><strong>WEBGL SPECIMEN READY</strong>
