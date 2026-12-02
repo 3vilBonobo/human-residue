@@ -12,7 +12,7 @@ export type Specimen = {
   animate: (frame: Frame) => void;
 };
 
-export function mountSpecimen({ canvas, report, params }: StudyTarget, specimen: Specimen): StudyView {
+export function mountSpecimen({ canvas, report, appearance, params }: StudyTarget, specimen: Specimen): StudyView {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04090e);
   scene.add(specimen.body, new THREE.HemisphereLight(0xcbe0df, 0x563444, 0.53));
@@ -41,7 +41,7 @@ export function mountSpecimen({ canvas, report, params }: StudyTarget, specimen:
     orbit.maxDistance = distance * 1.9;
     orbit.update();
   }
-  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas);
+  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas, appearance);
   const { signal } = runtime;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let touch: { part: number; point: THREE.Vector3; start: number } | undefined;

@@ -11,21 +11,27 @@ const unit = (value: number | undefined, fallback = 0.5) =>
 
 export function growthFromTrace(trace: Trace, seed: number) {
   const { gesture, resonance, instinct, thought } = trace;
-  const turn = unit(gesture[1]);
+  const affinity = unit(instinct[1]);
+  const surface = unit(instinct[2]);
+  const atmosphere = Math.min(5, Math.floor(unit(instinct[4], 0) * 6));
+  const turn = unit(gesture[1]) + (affinity - 0.5) * 0.34;
   const density = unit(instinct[3]);
   const rhythmDetail = unit(resonance[1]);
   const textSeed = textHash(thought.trim().toLowerCase());
   return {
     seed: (seed ^ textSeed) >>> 0,
     axis: turn < 0.34 ? "straight" : turn < 0.69 ? "curved" : "forked",
-    motif: (["alternating", "conjoined", "inverted"] as const)[textSeed % 3]!,
+    motif: (["alternating", "conjoined", "inverted"] as const)[(textSeed + 1 + Math.min(3, Math.floor(affinity * 4))) % 3]!,
     reach: unit(gesture[0]),
     speed: unit(gesture[2]),
     width: unit(instinct[0]),
     density,
+    affinity,
+    surface,
+    atmosphere,
     compact: density >= 0.68,
     parts: Math.round(5 + rhythmDetail * 10),
-    cadence: 0.48 + 1.65 * unit(resonance[0]),
+    cadence: 0.48 + 1.53 * unit(resonance[0]) + 0.12 * unit(resonance[2]),
     path: trace.path,
   } as const;
 }

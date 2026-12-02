@@ -44,4 +44,16 @@ describe("public manifestation", () => {
       }, seed, []).kind));
     expect([...selected].sort()).toEqual([...speciesKinds].sort());
   });
+
+  it("carries each instinct choice into public growth at a fixed seed", () => {
+    const base = { ...referenceTrace, instinct: [.5, .5, .5, .42, 0] };
+    const grow = (trace = base) => chooseManifestation(trace, 41023, []).growth;
+    const change = (index: number, value: number) =>
+      grow({ ...base, instinct: base.instinct.map((entry, i) => i === index ? value : entry) });
+    expect(change(1, 0).motif).not.toBe(grow().motif);
+    expect(change(2, .8).surface).toBe(.8);
+    expect(change(4, 5 / 6).atmosphere).toBe(5);
+    expect(change(0, .9).width).toBe(.9);
+    expect(change(3, .9).compact).toBe(true);
+  });
 });

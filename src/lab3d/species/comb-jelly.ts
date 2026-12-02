@@ -8,7 +8,7 @@ import { random } from "../../engine/genome";
 
 import { observeCanvas, rendererLabel, studyResources, type StudyTarget, type StudyView } from "./study";
 
-export function mountCombJelly({ canvas, report, controls, params = new URLSearchParams(), growth }: StudyTarget): StudyView {
+export function mountCombJelly({ canvas, report, appearance, controls, params = new URLSearchParams(), growth }: StudyTarget): StudyView {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const tau = Math.PI * 2;
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -230,7 +230,7 @@ export function mountCombJelly({ canvas, report, controls, params = new URLSearc
     orbit.maxDistance = distance * 1.7;
     orbit.update();
   }
-  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas);
+  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas, appearance);
   const { signal } = runtime;
   controls?.querySelector("#reset")?.addEventListener("click", resetView, { signal });
 

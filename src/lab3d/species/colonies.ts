@@ -245,7 +245,7 @@ function anomalous(parent: THREE.Group, growth: StudyGrowth, tissue: Tissue) {
   return { members, structures: centers.length, anatomy: twin ? "Conjoined cavities" : inverse ? "Inverted helix" : "Hollow crown" };
 }
 
-export function mountColony({ canvas, report, controls, params = new URLSearchParams(),
+export function mountColony({ canvas, report, appearance, controls, params = new URLSearchParams(),
   growth = growthFromTrace(referenceTrace, 47611) }: StudyTarget, anomalia = false): StudyView {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x040a10);
@@ -281,7 +281,7 @@ export function mountColony({ canvas, report, controls, params = new URLSearchPa
     orbit.maxDistance = distance * 2;
     orbit.update();
   }
-  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas);
+  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas, appearance);
   const { signal } = runtime;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   controls?.querySelector("#reset")?.addEventListener("click", resetView, { signal });

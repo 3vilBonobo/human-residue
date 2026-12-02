@@ -10,7 +10,7 @@ import { observeCanvas, rendererLabel, studyResources, type StudyTarget, type St
 
 const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 const tau = Math.PI * 2;
-export function mountDeepwater({ canvas, report, controls, params = new URLSearchParams(), growth, trace }: StudyTarget): StudyView {
+export function mountDeepwater({ canvas, report, appearance, controls, params = new URLSearchParams(), growth, trace }: StudyTarget): StudyView {
   const original = params.has("original");
   const skinStudies = {
     cherry: {
@@ -498,7 +498,7 @@ export function mountDeepwater({ canvas, report, controls, params = new URLSearc
   }
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas);
+  const runtime = studyResources(scene, renderer, resetView, camera, orbit, canvas, appearance);
   const { signal } = runtime;
   const form = controls?.querySelector("form");
   const traceResult = controls?.querySelector("#trace-result");
