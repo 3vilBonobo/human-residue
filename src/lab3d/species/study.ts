@@ -21,6 +21,7 @@ export type StudyView = {
   setAnimation: (enabled: boolean) => void;
   rotate: (angle: number) => void;
   capture: () => HTMLCanvasElement;
+  captureFrames: (receive: (canvas: HTMLCanvasElement, time: number) => void) => () => void;
   setSilhouette?: (enabled: boolean) => void;
 };
 
@@ -48,20 +49,23 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
   if (backdrop) scene.background = backdrop;
   const matter = appearance ? createMatter(scene, appearance.seed) : undefined;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let receiveFrame: ((canvas: HTMLCanvasElement, time: number) => void) | undefined;
   let waterTime = 0;
   let previous: number | undefined;
   return {
     signal: abort.signal,
     get animation() { return animation && !silhouette; },
+    get idleMotion() { return !silhouette && (receiveFrame !== undefined || (animation && !reduced.matches)); },
     get interactive() { return animation && !silhouette; },
     get silhouette() { return silhouette; },
     render(now: number) {
-      if (matter && !reduced.matches && animation && !silhouette && previous !== undefined) {
+      if (matter && !silhouette && (receiveFrame || (animation && !reduced.matches)) && previous !== undefined) {
         waterTime += Math.max(0, Math.min(.05, (now - previous) / 1000));
         matter.place(waterTime);
       }
       previous = now;
       renderer.render(scene, camera);
+      receiveFrame?.(canvas, now);
     },
     async start(observe: () => ResizeObserver) {
       await renderer.init();
@@ -77,6 +81,10 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
     view: (disposeControls: () => void, spareMaterials: THREE.Material[] = []): StudyView => ({
       resetView,
       rotate: angle => orbit.rotateLeft(angle),
+      captureFrames(receive) {
+        receiveFrame = receive;
+        return () => { if (receiveFrame === receive) receiveFrame = undefined; };
+      },
       capture() {
         renderer.render(scene, camera);
         const image = document.createElement("canvas");
@@ -101,6 +109,7 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
       dispose() {
         if (abort.signal.aborted) return;
         abort.abort();
+        receiveFrame = undefined;
         resize?.disconnect();
         disposeControls();
         if (ready) {

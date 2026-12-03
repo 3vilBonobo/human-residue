@@ -316,7 +316,7 @@ export function mountColony({ canvas, report, appearance, controls, params = new
     let previous = performance.now();
     await renderer.setAnimationLoop(now => {
       orbit.update();
-      if (runtime.animation && !reduced.matches) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
+      if (runtime.idleMotion) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
       previous = now;
       const age = Math.max(0, (now - starting) / 1000);
       const response = age < 1.5 ? (reduced.matches ? 0.78 : 8.6 * age * Math.exp(-4.3 * age)) : 0;

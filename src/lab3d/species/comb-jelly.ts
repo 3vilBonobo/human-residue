@@ -291,7 +291,7 @@ export function mountCombJelly({ canvas, report, appearance, controls, params = 
     let lastFold = -Infinity;
     await renderer.setAnimationLoop(now => {
       orbit.update();
-      if (!reduced.matches && runtime.animation) time += rhythmStep(Math.min(0.05, Math.max(0, (now - previous) / 1000)), time, appearance);
+      if (runtime.idleMotion) time += rhythmStep(Math.min(0.05, Math.max(0, (now - previous) / 1000)), time, appearance);
       previous = now;
       const age = reaction ? Math.max(0, (now - reaction.started) / 1000) : 0;
       if (reaction && age >= (reduced.matches ? 0.80 : 1.45)) {

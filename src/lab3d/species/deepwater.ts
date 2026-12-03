@@ -621,13 +621,12 @@ export function mountDeepwater({ canvas, report, appearance, controls, params = 
       orbit.update();
       const dt = Math.min(0.05, Math.max(0, (time - previous) / 1000));
       previous = time;
-      if (reduced.matches) lightPhase.value = 1.2;
-      else if (runtime.animation) {
+      if (runtime.idleMotion) {
         const step = rhythmStep(dt, motionTime, appearance);
         lightPhase.value = (lightPhase.value + step * pulseRate * tau) % tau;
         motionTime += step * breathRate;
-      }
-      breathPhase.value = reduced.matches ? 0 : motionTime;
+      } else if (reduced.matches) lightPhase.value = 1.2;
+      breathPhase.value = reduced.matches && !runtime.idleMotion ? 0 : motionTime;
       const angle = reduced.matches ? 0.85 : time * 0.0007;
       key.position.set(inspect ? Math.sin(angle) * 3.5 : -2.2, 3.2, inspect ? Math.cos(angle) * 3.5 : 4.1);
       if (time - lastPose >= 22) {
@@ -643,7 +642,7 @@ export function mountDeepwater({ canvas, report, appearance, controls, params = 
           const lag = i * 0.21 + (filament ? 0.55 : 0);
           const drift = Math.sin(motionTime - lag) * (filament ? 0.17 : 0.065)
             + Math.sin(motionTime * 1.7 - lag * 1.6) * (filament ? 0.032 : 0.018);
-          const idle = original || reduced.matches ? 0 : drift;
+          const idle = original || (reduced.matches && !runtime.idleMotion) ? 0 : drift;
           if (arm === active) arm.userData.bend(idle + 9.5 * age * Math.exp(-4.9 * age), origin, age);
           else if (!original) arm.userData.bend(idle, 0.37, 0.13);
         }

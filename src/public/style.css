@@ -1,6 +1,6 @@
 /* Human Residue — consolidated public stylesheet */
 /* For production, replace this import with a self-hosted Raleway font. */
-@import url("https://fonts.googleapis.com/css2?family=Raleway:ital,wght@1,200&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,300;1,200&display=swap");
 
 /* Design tokens and resets */
 :root {
@@ -859,7 +859,7 @@ h1:focus {
 .export-preview {
   margin-top: 24px;
 }
-.export-preview img {
+.export-preview img, .export-preview video {
   display: block;
   max-width: 100%;
   max-height: 70vh;
@@ -910,7 +910,8 @@ h1:focus {
 }
 .specimen-copy > p.field-prose {
   max-width: 37ch;
-  font: 400 clamp(18px, 1.65vw, 23px)/1.62 Georgia, serif;
+  font: 300 clamp(17px, 1.45vw, 21px)/1.7 "Raleway", "Segoe UI Light", "Helvetica Neue", sans-serif;
+  letter-spacing: 0.012em;
   color: #e5dfd1;
 }
 .specimen-copy blockquote {

@@ -73,7 +73,7 @@ export function mountSpecimen({ canvas, report, appearance, params }: StudyTarge
     let previous = performance.now();
     await renderer.setAnimationLoop(now => {
       orbit.update();
-      if (runtime.animation && !reduced.matches) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
+      if (runtime.idleMotion) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
       previous = now;
       const age = touch ? Math.max(0, (now - touch.start) / 1000) : 0;
       if (touch && age > (reduced.matches ? 0.76 : 1.45)) {

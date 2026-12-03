@@ -13,6 +13,7 @@ import type { StudyView } from "../lab3d/species/study";
 import type { StudyKind } from "../lab3d/species/growth";
 import { chooseManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
 import { describeManifestation } from "./field-guide";
+import { recordSpecimen, videoExportAvailable } from "./animated-export";
 import { collectResonance, soundFloor } from "./resonance-profile";
 
 const trace = ref<Trace>({
@@ -49,9 +50,10 @@ const canvas = ref<HTMLCanvasElement | null>(null),
   about = ref(false),
   preservation = ref(false),
   aboutDialog = ref<HTMLDialogElement | null>(null);
-const exportImage = ref<{ url: string; file: File; shareable: boolean } | null>(null),
+const exportMedia = ref<{ url: string; file: File; shareable: boolean; format: string } | null>(null),
   exportBusy = ref(false),
   exportStatus = ref(""),
+  recordingClip = ref(false),
   expandedViewer = ref(false),
   nativeFullscreen = ref(false);
 const steps = ["Gesture", "Resonance", "Thought", "Instinct"];
@@ -76,6 +78,9 @@ const micPending = computed(() => micStatus.value === "requesting" || micStatus.
 let gesturePointer: number | undefined,
   gestureFrame = 0,
   exportRequest = 0;
+const supportsVideo = videoExportAvailable();
+let clipAbort: AbortController | undefined;
+let illustrationFrameReceiver: ((canvas: HTMLCanvasElement, time: number) => void) | undefined;
 const hashText = (s: string) => {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -415,6 +420,7 @@ function draw2d() {
   } : undefined;
   renderOrganism(context, g, 1, lifeTime * .12 * (g.motionRate ?? 1), undefined,
     { contact, motes: illustrationMatter.value, seconds: lifeTime });
+  illustrationFrameReceiver?.(element, performance.now());
 }
 function animate(now = performance.now()) {
   raf = requestAnimationFrame(animate);
@@ -422,7 +428,7 @@ function animate(now = performance.now()) {
   frameTime = now;
   if (document.hidden) return;
   if (dimension.value === "2d" && active.value && canvas2d.value) {
-    if (!paused.value && !reduced) {
+    if (illustrationFrameReceiver || (!paused.value && !reduced)) {
       const rhythm = trace.value.resonance[3] ?? 0;
       lifeTime += dt * (1 - rhythm * (.42 + .42 * Math.cos(lifeTime * 3.4)));
     }
@@ -501,23 +507,84 @@ function restart() {
 }
 function clearExport() {
   exportRequest++;
-  if (exportImage.value) URL.revokeObjectURL(exportImage.value.url);
-  exportImage.value = null;
+  clipAbort?.abort();
+  clipAbort = undefined;
+  illustrationFrameReceiver = undefined;
+  if (exportMedia.value) URL.revokeObjectURL(exportMedia.value.url);
+  exportMedia.value = null;
+  recordingClip.value = false;
   exportBusy.value = false;
   exportStatus.value = "";
 }
-async function sharePng() {
-  const image = exportImage.value;
-  if (!image?.shareable) return;
+function presentExport(file: File, format: string) {
+  let shareable = false;
+  try {
+    shareable = !!navigator.canShare?.({ files: [file] });
+  } catch {
+    /* A direct download is still available. */
+  }
+  exportMedia.value = { file, format, url: URL.createObjectURL(file), shareable };
+  return shareable;
+}
+async function shareExport() {
+  const media = exportMedia.value;
+  if (!media?.shareable) return;
+  const request = exportRequest;
   try {
     // The file is prepared already, so this call runs directly from the tap.
-    await navigator.share({ files: [image.file], title: "Human Residue" });
-    exportStatus.value = "Share sheet closed. You can also use Download PNG below.";
+    await navigator.share({ files: [media.file], title: "Human Residue" });
+    if (request === exportRequest) exportStatus.value = `Share sheet closed. You can also use Download ${media.format} below.`;
   } catch (cause) {
+    if (request !== exportRequest) return;
     exportStatus.value =
       cause instanceof Error && cause.name === "AbortError"
-        ? "Sharing cancelled. Your image is still ready to save."
-        : "Sharing is unavailable. Use Download PNG or touch and hold the preview to save it.";
+        ? "Sharing cancelled. Your file is still ready to save."
+        : `Sharing is unavailable. Use Download ${media.format} to save the file.`;
+  }
+}
+function cancelClip() {
+  clipAbort?.abort();
+}
+async function exportClip() {
+  const isIllustration = dimension.value === "2d";
+  const source = isIllustration ? canvas2d.value : canvas.value;
+  const specimen = active.value;
+  if (!supportsVideo || !source || !specimen || !stageReady.value || exportBusy.value || (!isIllustration && !view)) return;
+  clearExport();
+  const request = exportRequest;
+  const controller = new AbortController();
+  clipAbort = controller;
+  exportBusy.value = true;
+  recordingClip.value = true;
+  exportStatus.value = "Recording six seconds of specimen motion…";
+  let detach: (() => void) | undefined;
+  try {
+    const recorder = recordSpecimen(source, controller.signal);
+    if (isIllustration) {
+      illustrationFrameReceiver = recorder.frame;
+      detach = () => { if (illustrationFrameReceiver === recorder.frame) illustrationFrameReceiver = undefined; };
+    } else {
+      detach = view!.captureFrames(recorder.frame);
+    }
+    const { blob, extension } = await recorder.file;
+    if (request !== exportRequest) return;
+    presentExport(new File([blob], `human-residue-${specimen.seed}.${extension}`, { type: blob.type }), extension.toUpperCase());
+    exportStatus.value = "Your clip is ready to preview and download.";
+    await nextTick();
+    if (request === exportRequest) document.querySelector<HTMLElement>(".export-preview")?.focus();
+  } catch {
+    if (request === exportRequest) {
+      exportStatus.value = controller.signal.aborted
+        ? "Recording stopped. You can start another clip."
+        : "The browser could not encode this clip. Try again or save a PNG.";
+    }
+  } finally {
+    detach?.();
+    if (request === exportRequest) {
+      clipAbort = undefined;
+      exportBusy.value = false;
+      recordingClip.value = false;
+    }
   }
 }
 async function exportPng(plate = false) {
@@ -578,13 +645,7 @@ async function exportPng(plate = false) {
     );
     if (request !== exportRequest) return;
     const file = new File([blob], filename, { type: "image/png" });
-    let shareable = false;
-    try {
-      shareable = !!navigator.canShare?.({ files: [file] });
-    } catch {
-      /* Download and preview remain available. */
-    }
-    exportImage.value = { file, url: URL.createObjectURL(blob), shareable };
+    const shareable = presentExport(file, "PNG");
     exportStatus.value =
       "Your image is ready. Use Download PNG, or touch and hold the preview to save it." +
       (shareable ? " Save or share opens your device's available save options." : "");
@@ -632,6 +693,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 function onVisibilityChange() {
   if (!document.hidden) return;
+  cancelClip();
   endGesture();
   if (micSession && !micPending.value) {
     stopMic();
@@ -916,19 +978,23 @@ onUnmounted(() => {
         <div class="exports">
           <button :disabled="exportBusy" @click="exportPng()">Download creature artwork <span>PNG</span></button
           ><button :disabled="exportBusy" @click="exportPng(true)">Download archival plate <span>PNG</span></button>
+          <button v-if="supportsVideo" :disabled="exportBusy" @click="exportClip">Export animated specimen <span>6 SEC</span></button>
         </div>
         <p v-if="exportStatus" class="export-status" role="status">{{ exportStatus }}</p>
-        <div v-if="exportImage" class="export-preview" tabindex="-1" aria-label="Prepared artwork and save options">
-          <img :src="exportImage.url" alt="Your prepared Human Residue PNG. Touch and hold to save the image." />
+        <button v-if="recordingClip" class="text-button" @click="cancelClip">Cancel recording</button>
+        <div v-if="exportMedia" class="export-preview" tabindex="-1" aria-label="Prepared artwork and save options">
+          <video v-if="exportMedia.format !== 'PNG'" :src="exportMedia.url" controls loop playsinline preload="metadata"
+            aria-label="Preview your animated specimen"></video>
+          <img v-else :src="exportMedia.url" alt="Your prepared Human Residue PNG. Touch and hold to save the image." />
           <div class="actions">
-            <a class="export-download primary" :href="exportImage.url" :download="exportImage.file.name"
-              >Download PNG</a
+            <a class="export-download primary" :href="exportMedia.url" :download="exportMedia.file.name"
+              >Download {{ exportMedia.format }}</a
             >
-            <button v-if="exportImage.shareable" class="primary" @click="sharePng">Save or share</button>
+            <button v-if="exportMedia.shareable" class="primary" @click="shareExport">Save or share</button>
             <button class="text-button" @click="clearExport">Close preview</button>
           </div>
         </div>
-        <p class="privacy">Animated export is not available in this edition.</p>
+        <p v-if="!supportsVideo" class="privacy">This browser does not support video export.</p>
       </section>
     </section>
     <dialog
