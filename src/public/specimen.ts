@@ -47,6 +47,21 @@ const surfaces: Record<Genome["material"], string> = {
   Membranous: "A soft reflective finish gives the surface the suggestion of membrane.",
 };
 
+const reflections: Record<Genome["family"], string> = {
+  Radiolaria: "Look through the lattice and the spaces start to feel as much a part of the body as the struts.",
+  Amorphia: "Every fold leaves a place that can only be seen when another part of the body moves aside.",
+  Tentacularia: "The feelers reach into the dark beyond the body. It is hard to say where the creature ends.",
+  Mycelia: "A branch makes a boundary only until something grows beyond it.",
+  Colonialia: "The same chamber recurs with slight differences. How many times can a life repeat before it becomes something else?",
+  Anomalia: "The eye keeps trying to find a centre. The anatomy has made room for several.",
+  Carapacea: "The armour gives the body an edge. Look at the joins to see what the edge cannot protect.",
+  Siphonophora: "The chain keeps its outline only while so many small parts stay together.",
+  Helicozoa: "The spiral takes each turn past a place it has already been, a little farther out.",
+  Echinida: "From any one arm, the rest of the body lies in several directions at once.",
+  Vermis: "A segment may look like the one before it. A bend passing through them makes each briefly different.",
+  Cephalid: "The arms occupy more of the dark than the mantle. A small body can reach well beyond what it can keep.",
+};
+
 export function describeSpecimen(g: Genome, still = false) {
   const genera: Record<Genome["family"], readonly string[]> = {
     Radiolaria: ["Asterocrypta", "Luminarch", "Orbivora"], Amorphia: ["Velafold", "Mollispectra", "Rugosa"],
@@ -66,11 +81,21 @@ export function describeSpecimen(g: Genome, still = false) {
     : g.family === "Carapacea" || g.family === "Vermis"
       ? "Jointed segments hold their posture, then gather in short defensive contractions."
       : g.family === "Echinida" || g.family === "Cephalid"
-        ? "Its distal organs hold still until a disturbance prompts a directed response."
+        ? "The longest limbs flex out of step. A disturbance draws back the parts nearest to it."
         : g.family === "Mycelia"
           ? "Distal branches sway around their supporting conduits."
           : "Contraction waves travel through its anatomy at offset phases.";
-  const structure = `${anatomyNames[g.family][anatomyVariant(g)]}. ${Math.max(4, Math.min(24, Math.round(g.chambers)))} filtration chambers follow its growth structure.`;
+  const chamberCount = Math.max(4, Math.min(24, Math.round(g.chambers)));
+  const architecture: Partial<Record<Genome["family"], string>> = {
+    Carapacea: "Overlapping plates shield the jointed limbs.",
+    Vermis: "Fine bristles follow the body’s segmented curve.",
+    Echinida: "Articulated arms radiate from a compact disc.",
+    Siphonophora: "Hollow bells and fine stems share a common axis.",
+    Helicozoa: "Repeated chambers turn outward in a widening coil.",
+    Cephalid: "Two translucent fins open beside an elongated mantle.",
+  };
+  const structure = `${anatomyNames[g.family][anatomyVariant(g)]}. ${architecture[g.family] ??
+    `${chamberCount} filtration chambers follow its growth structure.`}`;
   return {
     name,
     description: [
@@ -81,10 +106,6 @@ export function describeSpecimen(g: Genome, still = false) {
     ]
       .filter(Boolean)
       .join(" "),
-    note: [
-      "This anatomy is a translation of traces, rather than a likeness.",
-      "Its lineage records a process of formation, rather than a biological ancestry.",
-      "The specimen gives temporary structure to an otherwise intangible encounter.",
-    ][Math.floor(g.seed / 7) % 3],
+    note: reflections[g.family],
   };
 }

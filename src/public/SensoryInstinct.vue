@@ -3,8 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import UncannyField from "./UncannyField.vue";
 const props = defineProps<{ choice: number[] }>();
 const emit = defineEmits<{ update: [value: number[]]; back: []; finish: [] }>();
-const impressions = ["A disturbance", "A fracture", "An absence", "An echo"];
-const formReplies = ["It lingers.", "Something shifts.", "The quiet deepens.", "An echo remains."];
+const impressions = ["An opening", "A spiral", "A crossing", "A loop", "An overlap", "A broken circle"];
+const formReplies = ["It lingers.", "Something turns.", "The quiet gathers.", "It returns.", "Two impressions meet.", "An echo remains."];
 const lights = ["Abyss", "Sporelight", "Ember", "Afterimage", "Pollen", "Bloom"];
 const lightReplies = [
   "A cold light opens beneath you.",
@@ -21,7 +21,6 @@ const surfaceReplies = [
   "It lingers.",
   "An echo remains.",
 ];
-const motionPaused = ref(false);
 const encounterHeading = ref<HTMLHeadingElement | null>(null);
 const encounter = ref(0),
   holding = ref(false),
@@ -31,7 +30,7 @@ watch(encounter, async () => {
   await nextTick();
   encounterHeading.value?.focus();
 });
-const selectedForm = computed(() => Math.min(3, Math.floor((props.choice[1] ?? 0) * 4)));
+const selectedForm = computed(() => Math.min(impressions.length - 1, Math.floor((props.choice[1] ?? 0) * impressions.length)));
 const selectedLight = computed(() => Math.min(5, Math.floor((props.choice[4] ?? 0) * 6)));
 const selectedContact = computed(() => Math.min(4, Math.floor((props.choice[2] ?? 0) * 5)));
 let frame = 0,
@@ -102,15 +101,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="sensory" :class="{ 'motion-paused': motionPaused }">
+  <div class="sensory">
     <div class="sensory-top">
       <span class="sensory-index">ENCOUNTER 0{{ encounter + 1 }} / 04</span>
       <div class="sensory-progress" aria-hidden="true">
         <i v-for="i in 4" :key="i" :class="{ active: i - 1 <= encounter }" />
       </div>
-      <button class="motion-toggle" :aria-pressed="motionPaused" @click="motionPaused = !motionPaused">
-        {{ motionPaused ? "Resume motion" : "Pause motion" }}
-      </button>
     </div>
     <section v-if="encounter === 0" class="encounter">
       <div class="sensory-copy">
@@ -119,14 +115,14 @@ onUnmounted(() => {
       </div>
       <div class="attention-fields" role="group" aria-label="Follow an impression">
         <button
-          v-for="i in 4"
-          :key="i"
+          v-for="(impression, index) in impressions"
+          :key="impression"
           class="attention-field"
-          :class="['impression-' + i, { selected: selectedForm === i - 1 }]"
-          :aria-label="impressions[i - 1]"
-          :aria-pressed="selectedForm === i - 1"
-          @click="select(1, (i - 1) / 4, formReplies[i - 1]!)">
-          <UncannyField kind="attention" :variant="i" :awakened="selectedForm === i - 1" />
+          :class="{ selected: selectedForm === index }"
+          :aria-label="impression"
+          :aria-pressed="selectedForm === index"
+          @click="select(1, index / impressions.length, formReplies[index]!)">
+          <UncannyField kind="attention" :variant="index + 1" :awakened="selectedForm === index" />
         </button>
       </div>
     </section>
@@ -139,7 +135,8 @@ onUnmounted(() => {
         <button
           v-for="i in 6"
           :key="i"
-          :class="['light-world', 'light-' + i, { selected: selectedLight === i - 1 }]"
+          class="light-world"
+          :class="{ selected: selectedLight === i - 1 }"
           :aria-label="lights[i - 1]"
           :aria-pressed="selectedLight === i - 1"
           @click="select(4, (i - 1) / 6, lightReplies[i - 1]!)">
@@ -188,7 +185,8 @@ onUnmounted(() => {
         <button
           v-for="i in 5"
           :key="i"
-          :class="['contact', 'contact-' + i, { selected: selectedContact === i - 1 }]"
+          class="contact"
+          :class="{ selected: selectedContact === i - 1 }"
           :aria-label="`Surface ${i}`"
           :aria-pressed="selectedContact === i - 1"
           @click="select(2, (i - 1) / 5, surfaceReplies[i - 1]!)">
@@ -199,7 +197,7 @@ onUnmounted(() => {
     <p class="sensory-accepted" role="status">{{ accepted }}</p>
     <div class="sensory-actions">
       <button class="text-button" @click="back">← Back</button
-      ><button class="primary" @click="advance">Continue <span aria-hidden="true">↗</span></button>
+      ><button class="primary forward" @click="advance">Continue <span aria-hidden="true">↗</span></button>
     </div>
   </div>
 </template>
@@ -235,14 +233,6 @@ onUnmounted(() => {
 .sensory-progress i.active {
   background: #b8d8c9;
 }
-.motion-toggle {
-  color: #a9b8b3;
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  padding: 0 2px;
-}
 .encounter {
   flex: 1;
   display: flex;
@@ -269,8 +259,8 @@ onUnmounted(() => {
 }
 .attention-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 28px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 .attention-field,
 .light-world,
@@ -279,8 +269,9 @@ onUnmounted(() => {
   isolation: isolate;
   min-width: 0;
   padding: 4px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid #34443f;
+  background: #0b1312;
+  overflow: hidden;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -288,9 +279,11 @@ onUnmounted(() => {
     background-color 750ms var(--trace-ease);
 }
 .attention-field {
-  height: 240px;
-  border-radius: 18% 31% 22% 33%;
+  height: 160px;
+  border-radius: 50%;
 }
+.attention-field:nth-child(3n + 2) { border-radius: 46% 54% 50% 50%; }
+.attention-field:nth-child(3n) { border-radius: 53% 47% 47% 53%; }
 .attention-field.selected,
 .light-world.selected,
 .contact.selected {
@@ -306,16 +299,15 @@ onUnmounted(() => {
 .lights {
   position: relative;
   isolation: isolate;
-  min-height: 390px;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-template-rows: 195px 195px;
-  gap: 6px;
+  grid-auto-rows: 165px;
+  gap: 14px;
   background: radial-gradient(ellipse at 45% 48%, #4f594117, transparent 70%);
 }
 .light-world {
   grid-column: span 2;
-  border-radius: 32% 26% 33% 21%;
+  border-radius: 50%;
 }
 .tension-encounter {
   align-items: center;
@@ -344,18 +336,14 @@ onUnmounted(() => {
 }
 .contacts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
 }
 .contact {
-  grid-column: span 2;
-  height: 210px;
-  border-radius: 40% 26% 44% 31%;
+  height: 225px;
+  border-radius: 48% 52% 42% 58% / 25% 27% 73% 75%;
 }
-.contact:nth-child(n + 4) {
-  grid-column: span 3;
-  height: 230px;
-}
+.contact:nth-child(even) { border-radius: 54% 46% 53% 47% / 34% 31% 69% 66%; }
 /* Keep announcements available without adding explanatory captions to the artwork. */
 .sensory-accepted {
   position: absolute;
@@ -371,10 +359,6 @@ onUnmounted(() => {
   gap: 16px;
   padding-top: 18px;
   border-top: 1px solid #34423d;
-}
-.motion-paused *,
-.motion-paused *::before {
-  animation-play-state: paused !important;
 }
 @media (max-width: 700px) {
   .sensory {
@@ -393,33 +377,26 @@ onUnmounted(() => {
   .sensory-progress i {
     width: 15px;
   }
-  .motion-toggle {
-    font-size: 10px;
-  }
   .attention-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .attention-field {
-    height: 190px;
+    height: 126px;
   }
   .lights {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(3, 175px);
-    min-height: 525px;
+    grid-auto-rows: 130px;
   }
   .light-world {
     grid-column: span 1;
-  }
-  .light-world:nth-child(n) {
-    transform: none;
   }
   .contacts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .contact:nth-child(n) {
-    height: 185px;
-    grid-column: span 1;
+    height: 155px;
   }
   .contact:last-child {
     grid-column: 1 / -1;

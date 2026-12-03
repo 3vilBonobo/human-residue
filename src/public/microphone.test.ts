@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { microphoneMessage, openMicrophone } from "./microphone";
+import { microphoneMessage, openMicrophone, watchMicrophone } from "./microphone";
 
 function setup(options: { resume?: Promise<void>; permission?: Promise<MediaStream>; state?: string } = {}) {
   const calls: string[] = [];
@@ -67,13 +67,47 @@ describe("mobile microphone lifecycle", () => {
 
   it("times out suspended audio and releases an already granted microphone", async () => {
     vi.useFakeTimers();
-    const { context, track } = setup({ resume: new Promise(() => {}) });
+    const { context, track } = setup({ resume: new Promise(() => {}), state: "suspended" });
     const session = openMicrophone();
     const result = expect(session.ready).rejects.toThrow("timeout");
     await vi.advanceTimersByTimeAsync(15000);
     await result;
     expect(track.stop).toHaveBeenCalledOnce();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it("allows extra time at the browser prompt and starts when permission eventually arrives", async () => {
+    vi.useFakeTimers();
+    let allow!: (stream: MediaStream) => void;
+    const permission = new Promise<MediaStream>(resolve => { allow = resolve; });
+    const { stream, track } = setup({ permission });
+    const granted = vi.fn();
+    const session = openMicrophone(granted);
+    await vi.advanceTimersByTimeAsync(45000);
+    expect(granted).not.toHaveBeenCalled();
+    allow(stream);
+    await expect(session.ready).resolves.toMatchObject({ stream });
+    expect(granted).toHaveBeenCalledOnce();
+    session.dispose();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("resumes reading after a temporary mute and detaches listeners on cleanup", () => {
+    const context = Object.assign(new EventTarget(), { state: "running" });
+    const track = Object.assign(new EventTarget(), { readyState: "live", muted: false });
+    const stream = { getAudioTracks: () => [track] };
+    const update = vi.fn();
+    const monitor = watchMicrophone(context as unknown as AudioContext, stream as unknown as MediaStream, update);
+    monitor.sync();
+    track.muted = true;
+    track.dispatchEvent(new Event("mute"));
+    track.muted = false;
+    track.dispatchEvent(new Event("unmute"));
+    track.readyState = "ended";
+    track.dispatchEvent(new Event("ended"));
+    monitor.disconnect();
+    context.dispatchEvent(new Event("statechange"));
+    expect(update.mock.calls.flat()).toEqual(["listening", "interrupted", "listening", "ended"]);
   });
 
   it("cleans up after permission denial", async () => {
@@ -104,7 +138,7 @@ describe("mobile microphone lifecycle", () => {
   it("provides actionable permission and device messages", () => {
     expect(microphoneMessage(new DOMException("", "NotAllowedError"))).toContain("site settings");
     expect(microphoneMessage(new DOMException("", "NotReadableError"))).toContain("other apps");
-    expect(microphoneMessage(new Error("timeout"))).toContain("retry");
+    expect(microphoneMessage(new Error("timeout"))).toContain("Retry microphone");
     expect(microphoneMessage(new Error("unsupported"))).toContain("HTTPS");
   });
 });

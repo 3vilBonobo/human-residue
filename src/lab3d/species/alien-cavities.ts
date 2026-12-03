@@ -134,7 +134,8 @@ export function mountOpposedTunicate(target: StudyTarget) {
     const t = frame.time * g.cadence;
     const hit = site(frame);
     for (const [i, diaphragm] of outlets.entries()) {
-      const shut = Math.min(1, burst(t, 6.1, 1.22, i * -1.68) * 0.48 + (hit === i ? frame.contact!.strength : 0));
+      const inhale = (1 + Math.sin(t * 2.4 - i * 1.62)) * .055;
+      const shut = Math.min(1, inhale + burst(t, 6.1, 1.22, i * -1.68) * .48 + (hit === i ? frame.contact!.strength : 0));
       diaphragm.scale.set(1 - shut * 0.76, 1 - shut * 0.51, 1 - shut * 0.76);
       diaphragm.rotation.y = shut * (i % 2 ? -0.21 : 0.19);
     }

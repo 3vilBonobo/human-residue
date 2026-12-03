@@ -232,7 +232,8 @@ export function mountGlassSponge(target: StudyTarget) {
     for (const [j, stream] of streams.entries()) {
       const intake = hit === j ? contact!.strength : 0;
       stream.time += delta * growth.cadence * (1 - intake * 0.89);
-      stream.lining.scale.set(1 - intake * 0.36, 1 - intake * 0.19, 1 - intake * 0.36);
+      const breath = Math.sin(time * growth.cadence * 1.7 - j * 1.41) * .042;
+      stream.lining.scale.set(1 - intake * .36 + breath, 1 - intake * .19 - breath * .45, 1 - intake * .36 + breath);
     }
     motes.visible = !silhouette;
     if (silhouette) return;

@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { observeCanvas, rendererLabel, studyResources, type StudyTarget, type StudyView } from "./study";
+import { observeCanvas, rendererLabel, rhythmStep, studyResources, type StudyTarget, type StudyView } from "./study";
 
 type Contact = { part: number; point: THREE.Vector3; strength: number; age: number };
 type Frame = { time: number; contact?: Contact; silhouette: boolean };
@@ -30,10 +30,10 @@ export function mountSpecimen({ canvas, report, appearance, params }: StudyTarge
   const orbit = new OrbitControls(camera, canvas);
   orbit.enablePan = false;
   orbit.enableDamping = true;
-  const bounds = new THREE.Box3().setFromObject(specimen.body);
-  const center = bounds.getCenter(new THREE.Vector3());
-  const size = bounds.getSize(new THREE.Vector3());
   function resetView() {
+    const bounds = new THREE.Box3().setFromObject(specimen.body);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
     const distance = Math.max(4.5, (0.62 * Math.max(size.y, size.x / camera.aspect) + size.z * 0.25) / Math.tan(35 * Math.PI / 360));
     orbit.target.copy(center);
     camera.position.copy(center).add(new THREE.Vector3(0, 0.12, distance));
@@ -73,7 +73,7 @@ export function mountSpecimen({ canvas, report, appearance, params }: StudyTarge
     let previous = performance.now();
     await renderer.setAnimationLoop(now => {
       orbit.update();
-      if (runtime.animation && !reduced.matches) time += Math.max(0, Math.min(0.05, (now - previous) / 1000));
+      if (runtime.animation && !reduced.matches) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
       previous = now;
       const age = touch ? Math.max(0, (now - touch.start) / 1000) : 0;
       if (touch && age > (reduced.matches ? 0.76 : 1.45)) {
@@ -82,7 +82,7 @@ export function mountSpecimen({ canvas, report, appearance, params }: StudyTarge
       }
       const contact = touch ? { ...touch, age, strength: reduced.matches ? 0.73 : 9.1 * age * Math.exp(-4.3 * age) } : undefined;
       specimen.animate({ time: runtime.silhouette ? 0 : time, contact, silhouette: runtime.silhouette });
-      renderer.render(scene, camera);
+      runtime.render(now);
     });
     if (!signal.aborted) report(rendererLabel(renderer));
   }

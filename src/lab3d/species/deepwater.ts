@@ -6,7 +6,7 @@ import { measureGesture, type Trace } from "../../engine/traces";
 import { tissueFromTrace } from "../../engine/tissue-trace";
 import { random } from "../../engine/genome";
 import { frontEye, rearEye, sculptHead } from "./deep-sea-head";
-import { observeCanvas, rendererLabel, studyResources, type StudyTarget, type StudyView } from "./study";
+import { observeCanvas, rendererLabel, rhythmStep, studyResources, type StudyTarget, type StudyView } from "./study";
 
 const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 const tau = Math.PI * 2;
@@ -622,8 +622,11 @@ export function mountDeepwater({ canvas, report, appearance, controls, params = 
       const dt = Math.min(0.05, Math.max(0, (time - previous) / 1000));
       previous = time;
       if (reduced.matches) lightPhase.value = 1.2;
-      else if (runtime.animation) lightPhase.value = (lightPhase.value + dt * pulseRate * tau) % tau;
-      if (!reduced.matches && runtime.animation) motionTime += dt * breathRate;
+      else if (runtime.animation) {
+        const step = rhythmStep(dt, motionTime, appearance);
+        lightPhase.value = (lightPhase.value + step * pulseRate * tau) % tau;
+        motionTime += step * breathRate;
+      }
       breathPhase.value = reduced.matches ? 0 : motionTime;
       const angle = reduced.matches ? 0.85 : time * 0.0007;
       key.position.set(inspect ? Math.sin(angle) * 3.5 : -2.2, 3.2, inspect ? Math.cos(angle) * 3.5 : 4.1);
@@ -645,7 +648,7 @@ export function mountDeepwater({ canvas, report, appearance, controls, params = 
           else if (!original) arm.userData.bend(idle, 0.37, 0.13);
         }
       }
-      renderer.render(scene, camera);
+      runtime.render(time);
     });
     if (!signal.aborted) report(rendererLabel(renderer));
   }

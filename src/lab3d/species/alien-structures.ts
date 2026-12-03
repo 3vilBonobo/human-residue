@@ -109,13 +109,14 @@ export function mountDoubleRibbon(target: StudyTarget) {
       return v((length + offset) * Math.cos(a), (parameters.b + offset) * Math.sin(a),
         cross * Math.sin(twist) + seam * Math.cos(twist) + 0.084 * Math.sin(a * 3 + i));
     }), mat), i);
-    return { root, activation, touchedAt };
+    return { root, activation, touchedAt, incline: parameters.incline };
   });
   const world = v(0, 0);
   return finish(["Linked ribbon pair", "Skewed figure-eight", "Triple ribbon link"][form]!, `${stages.length} closed muscular loops`, frame => {
     phase.value = frame.time * g.cadence * 2.9;
     const hit = site(frame);
     for (const [i, curl] of curls.entries()) {
+      curl.root.rotation.x = curl.incline + Math.sin(phase.value * .62 - i * 1.9) * .048;
       const contact = hit === i ? frame.contact : undefined;
       curl.activation.value = contact?.strength ?? 0;
       if (contact) {

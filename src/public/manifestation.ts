@@ -1,7 +1,7 @@
-import { random } from "../engine/genome";
+import { random, type Family } from "../engine/genome";
 import { speciesKinds } from "../lab3d/species/catalog";
 import { growthFromTrace, type StudyKind } from "../lab3d/species/growth";
-import type { Trace } from "../engine/traces";
+import { textHash, type Trace } from "../engine/traces";
 
 // Each profile describes a reach, turn, speed, rhythm, part density and breadth.
 const traits: Record<StudyKind, readonly number[]> = {
@@ -22,23 +22,96 @@ const traits: Record<StudyKind, readonly number[]> = {
   "double-ribbon": [.60, .82, .68, .61, .43, .83], "inverted-ribs": [.49, .71, .31, .42, .63, .76],
 };
 
-export function chooseManifestation(trace: Trace, seed: number, recent: readonly StudyKind[]) {
-  const growth = growthFromTrace(trace, seed);
-  const turn = trace.gesture[1] ?? .5;
-  const features = [growth.reach, Number.isFinite(turn) ? Math.min(1, Math.max(0, turn + (growth.affinity - .5) * .34)) : .5,
-    growth.speed, (growth.cadence - .48) / 1.65,
-    (growth.density + (growth.parts - 5) / 10) / 2, growth.width];
-  const available = speciesKinds.filter(kind => !recent.includes(kind));
-  const ranked = (available.length ? available : speciesKinds).map(kind => ({
-    kind, score: traits[kind].reduce((sum, value, i) => sum + (value - features[i]!) ** 2, 0)
-      + 0.08 * (traits[kind][4]! - (1 - growth.surface)) ** 2
-      + 0.09 * (traits[kind][3]! - growth.atmosphere / 5) ** 2,
-  })).sort((a, b) => a.score - b.score).slice(0, 7);
-  const weights = ranked.map(({ score }) => Math.exp(-4.3 * (score - ranked[0]!.score)));
-  let draw = random(growth.seed ^ 0xabfad3e1)() * weights.reduce((sum, weight) => sum + weight, 0);
-  for (const [i, weight] of weights.entries()) {
-    draw -= weight;
-    if (draw <= 0) return { kind: ranked[i]!.kind, growth };
+// Attention weights a silhouette group. Every group contains several independently grown anatomies.
+const silhouettes: readonly (readonly StudyKind[])[] = [
+  ["deepwater", "barreleye", "gulper-eel", "cambrian", "double-ribbon"],
+  ["stilt-walker", "blade-crawler", "tripod-watcher", "brittle-star", "inverted-ribs"],
+  ["ediacaran-frond", "octocoral", "harp-sponge", "bone-burrows", "glass-sponge"],
+  ["siphonophore", "salp-chain", "chambered-cell", "opposed-tunicate", "hollow-bellows"],
+  ["comb-jelly", "larvacean", "anomalia", "ciliate", "flagellate-lantern"],
+  ["chambered-shell", "split-silica", "aperture-mat", "living-iris", "anemone"],
+];
+const silhouetteBySpecies = new Map(silhouettes.flatMap((kinds, index) => kinds.map(kind => [kind, index] as const)));
+const illustrationFamilies: Record<StudyKind, Family> = {
+  deepwater: "Cephalid", barreleye: "Cephalid", "gulper-eel": "Vermis", cambrian: "Carapacea",
+  "double-ribbon": "Vermis", "stilt-walker": "Carapacea", "blade-crawler": "Carapacea",
+  "tripod-watcher": "Echinida", "brittle-star": "Echinida", "inverted-ribs": "Echinida",
+  "ediacaran-frond": "Mycelia", octocoral: "Mycelia", "harp-sponge": "Mycelia", "bone-burrows": "Colonialia",
+  "glass-sponge": "Radiolaria", siphonophore: "Siphonophora", "salp-chain": "Siphonophora",
+  "chambered-cell": "Colonialia", "opposed-tunicate": "Colonialia", "hollow-bellows": "Amorphia",
+  "comb-jelly": "Tentacularia", larvacean: "Amorphia", anomalia: "Anomalia", ciliate: "Tentacularia",
+  "flagellate-lantern": "Radiolaria", "chambered-shell": "Helicozoa", "split-silica": "Radiolaria",
+  "aperture-mat": "Anomalia", "living-iris": "Helicozoa", anemone: "Tentacularia",
+};
+
+export function illustrationPlan(kind: StudyKind) {
+  return illustrationFamilies[kind];
+}
+const historyKey = "human-residue:recent-3d";
+const historySize = 4;
+
+export function readManifestationHistory(): StudyKind[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(historyKey) ?? "[]");
+    if (Array.isArray(saved)) {
+      return saved.filter((kind): kind is StudyKind => speciesKinds.includes(kind)).slice(-historySize);
+    }
+  } catch {
+    // The in-memory history still works when storage is disabled.
   }
-  return { kind: ranked.at(-1)!.kind, growth };
+  return [];
+}
+
+export function rememberManifestation(recent: StudyKind[], kind: StudyKind) {
+  recent.push(kind);
+  if (recent.length > historySize) recent.shift();
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(recent));
+  } catch {
+    // No participant inputs are needed to retain variety within this visit.
+  }
+}
+
+export function chooseManifestation(trace: Trace, seed: number, recent: readonly StudyKind[]) {
+  const measured = growthFromTrace(trace, seed);
+  const unit = (value: number) => Math.min(1, Math.max(0, value));
+  const turn = Number.isFinite(trace.gesture[1]) ? trace.gesture[1]! : .5;
+  const articulation = measured.articulation;
+  const repetition = measured.repetition;
+  const growth = {
+    ...measured,
+    axis: articulation >= .6 && turn >= .25 ? "forked" : measured.axis,
+    motif: repetition >= .25 ? "conjoined" : articulation >= .6 ? "inverted" : measured.motif,
+    width: unit(measured.width + (measured.profile ? (measured.profile.x - measured.profile.y) * .32 : 0)),
+    parts: Math.min(15, measured.parts + Math.round(articulation * 3 + repetition * 4)),
+    cadence: measured.cadence * (1.3 - measured.density * .6),
+  } as const;
+  const features = [
+    growth.reach,
+    unit(turn + articulation * .24),
+    growth.speed,
+    unit((measured.cadence - .48) / 1.65 + measured.rhythm * .25),
+    unit((growth.density + (growth.parts - 5) / 10) / 2 + repetition * .2),
+    growth.width,
+  ];
+  const affinity = Math.min(silhouettes.length - 1, Math.floor(growth.affinity * silhouettes.length));
+  const ranked = speciesKinds.map(kind => {
+    const profile = traits[kind];
+    const distance = profile.reduce((sum, value, i) => {
+      const weight = [.85, 1.3, .85, 1.55, 1.3, 1.05][i]!;
+      return sum + weight * (value - features[i]!) ** 2;
+    }, 0) + .42 * (profile[4]! - (1 - growth.surface)) ** 2
+      + .27 * (profile[3]! - growth.atmosphere / 5) ** 2
+      + (silhouetteBySpecies.get(kind) === affinity ? 0 : .27);
+    return { kind, distance };
+  }).sort((a, b) => a.distance - b.distance);
+  const best = ranked[0]!;
+  const group = silhouetteBySpecies.get(best.kind);
+  // Fresh entropy varies closely matched species within the trace's preferred silhouette.
+  const candidates = ranked.filter(result => silhouetteBySpecies.get(result.kind) === group && !recent.includes(result.kind));
+  const chosen = candidates.reduce((choice, result) => {
+    const score = result.distance + random(seed ^ textHash(result.kind))() * .16;
+    return score < choice.score ? { kind: result.kind, score } : choice;
+  }, { kind: best.kind, score: Infinity });
+  return { kind: chosen.kind, growth };
 }

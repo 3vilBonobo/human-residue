@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { describeSpecimen } from "./specimen";
-import { chooseNovelGenome, anatomyKey, measureGesture, type Trace } from "../engine/traces";
-import { renderOrganism } from "../engine/render";
+import { genomeFromTrace, measureGesture, type Trace } from "../engine/traces";
+import { illustrationContact, renderOrganism } from "../engine/render";
+import { contactEnvelope } from "../engine/anatomy-response";
+import { suspendedMatter } from "../engine/suspended-matter";
 import SensoryInstinct from "./SensoryInstinct.vue";
-import { openMicrophone, microphoneMessage } from "./microphone";
+import { openMicrophone, microphoneMessage, watchMicrophone } from "./microphone";
 import type { Genome } from "../engine/genome";
 import { anatomyReadout, speciesCatalog } from "../lab3d/species/catalog";
-import type { StudyKind } from "../lab3d/species/growth";
 import type { StudyView } from "../lab3d/species/study";
-import { chooseManifestation } from "./manifestation";
+import type { StudyKind } from "../lab3d/species/growth";
+import { chooseManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
 import { describeManifestation } from "./field-guide";
+import { collectResonance, soundFloor } from "./resonance-profile";
 
 const trace = ref<Trace>({
   gesture: [0.55, 0.5, 0.48],
@@ -28,7 +31,7 @@ const stage = ref(window.location.hash === "#choose" ? -2 : -1),
   audioLevel = ref(0),
   paused = ref(false),
   reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  micStatus = ref<"inactive" | "requesting" | "listening" | "captured" | "unavailable">("inactive"),
+  micStatus = ref<"inactive" | "requesting" | "starting" | "listening" | "captured" | "interrupted" | "unavailable">("inactive"),
   soundSamples = ref(0),
   resonanceBins = ref<number[]>(Array(64).fill(0)),
   genesis = ref(false),
@@ -57,14 +60,19 @@ const currentSpecimen = computed(() => {
   const g = active.value;
   return g ? { ...describeSpecimen(g, paused.value || reduced), classification: g.family + " · " + g.material } : undefined;
 });
+const illustrationMatter = computed(() => active.value ? suspendedMatter(active.value.seed, 19) : []);
 let view: StudyView | undefined;
 let settleViewer: ((ready: boolean) => void) | undefined;
 let raf = 0;
 let frameTime = 0;
 let analyser: AnalyserNode | undefined;
+let resonanceProfile = collectResonance();
+let hasCapturedSound = false;
 let micRequest = 0,
   generationRequest = 0;
 let micSession: ReturnType<typeof openMicrophone> | undefined;
+let disconnectMicEvents: (() => void) | undefined;
+const micPending = computed(() => micStatus.value === "requesting" || micStatus.value === "starting");
 let gesturePointer: number | undefined,
   gestureFrame = 0,
   exportRequest = 0;
@@ -73,11 +81,11 @@ const hashText = (s: string) => {
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 };
-const recentSpecies: StudyKind[] = [];
+const recentSpecies = readManifestationHistory();
 const resonancePresets = {
-  Soft: [0.25, 0.2, 0.15],
-  Pulsing: [0.55, 0.55, 0.35],
-  Dense: [0.85, 0.8, 0.7],
+  Soft: [0.25, 0.2, 0.15, 0.1],
+  Pulsing: [0.55, 0.55, 0.35, 0.73],
+  Dense: [0.85, 0.8, 0.7, 0.28],
 };
 const resonanceChoice = ref<keyof typeof resonancePresets | "silence">();
 watch(paused, value => view?.setAnimation(!value));
@@ -87,7 +95,7 @@ function releaseViewer() {
   view = undefined;
 }
 watch(canvas, element => { if (!element) releaseViewer(); }, { flush: "post" });
-const recentAnatomies: string[] = [];
+const recentIllustrations: StudyKind[] = [];
 async function showPreservation() {
   preservation.value = true;
   await nextTick();
@@ -192,35 +200,42 @@ function finishGesture() {
   stage.value = 1;
 }
 async function startMic() {
-  if (micStatus.value === "requesting") return;
+  if (micPending.value) return;
   stopMic();
   const request = ++micRequest;
   soundSamples.value = 0;
   micStatus.value = "requesting";
-  micState.value = "Requesting microphone permission…";
+  micState.value = "Waiting for permission. Choose Allow in your browser’s prompt.";
   try {
-    const session = openMicrophone();
+    const session = openMicrophone(() => {
+      if (request !== micRequest) return;
+      micStatus.value = "starting";
+      micState.value = "Permission granted. Starting the microphone…";
+    });
     micSession = session;
     const input = await session.ready;
     if (request !== micRequest || stage.value !== 1) return;
     analyser = input.analyser;
-    const interrupted = () => {
+    resonanceProfile = collectResonance();
+    const monitor = watchMicrophone(input.context, input.stream, state => {
       if (request !== micRequest) return;
-      stopMic();
-      micStatus.value = "unavailable";
-      micState.value = "Microphone interrupted. Tap Enable microphone to reconnect, or choose a resonance below.";
-    };
-    input.context.onstatechange = () => {
-      if (input.context.state !== "running") interrupted();
-    };
-    input.stream.getAudioTracks().forEach((track) => {
-      track.onended = interrupted;
-      track.onmute = interrupted;
+      if (state === "ended") {
+        stopMic();
+        micStatus.value = "unavailable";
+        micState.value = "The microphone disconnected. Try again or continue with your current trace.";
+      } else if (state === "interrupted") {
+        micStatus.value = "interrupted";
+        audioLevel.value = 0;
+        resonanceBins.value = Array(64).fill(0);
+        micState.value = "The microphone is temporarily muted. Resume it in your browser or tap Retry microphone.";
+      } else {
+        micStatus.value = soundSamples.value > 12 ? "captured" : "listening";
+        micState.value = soundSamples.value > 12 ? "Sound captured · listening continues." : "Listening · speak, hum, or make a sound.";
+      }
     });
-    resonanceChoice.value = undefined;
+    disconnectMicEvents = monitor.disconnect;
     micOn.value = true;
-    micStatus.value = "listening";
-    micState.value = "Listening · make a sound to shape the specimen.";
+    monitor.sync();
   } catch (cause) {
     if (request !== micRequest) return;
     stopMic();
@@ -230,7 +245,8 @@ async function startMic() {
 }
 function stopMic() {
   micRequest++;
-  if (micSession) micSession.context.onstatechange = null;
+  disconnectMicEvents?.();
+  disconnectMicEvents = undefined;
   micSession?.dispose();
   micSession = undefined;
   analyser = undefined;
@@ -238,14 +254,19 @@ function stopMic() {
   audioLevel.value = 0;
   resonanceBins.value = Array(64).fill(0);
   if (micStatus.value !== "unavailable") {
-    micStatus.value = soundSamples.value > 12 ? "captured" : "inactive";
+    micStatus.value = hasCapturedSound ? "captured" : "inactive";
     micState.value =
-      soundSamples.value > 12
+      hasCapturedSound
         ? "Sound captured · microphone stopped."
         : "Microphone inactive · choose an alternative or continue.";
   }
 }
+function adjustMicrophone() {
+  if (micPending.value || (micOn.value && micStatus.value !== "interrupted")) stopMic();
+  else void startMic();
+}
 function selectResonance(choice: keyof typeof resonancePresets | "silence") {
+  hasCapturedSound = false;
   stopMic();
   soundSamples.value = 0;
   micStatus.value = "inactive";
@@ -268,10 +289,15 @@ async function makeGenome() {
   error.value = "";
   preservation.value = false;
   const entropy = crypto.getRandomValues(new Uint32Array(1))[0]!;
-  const g = chooseNovelGenome(trace.value, entropy, recentAnatomies);
-  const selection = dimension.value === "3d" ? chooseManifestation(trace.value, entropy, recentSpecies) : undefined;
+  const g = genomeFromTrace(trace.value, entropy);
+  const form = chooseManifestation(trace.value, entropy, dimension.value === "3d" ? recentSpecies : recentIllustrations);
+  const selection = dimension.value === "3d" ? form : undefined;
+  if (!selection) {
+    g.family = illustrationPlan(form.kind);
+    g.width *= .79 + form.growth.width * .42;
+    g.morphology = form.growth.axis === "straight" ? 0 : form.growth.axis === "curved" ? 1 : 2;
+  }
   revealedSpecimen.value = undefined;
-  paused.value = false;
   active.value = g;
   genesis.value = true;
   stage.value = 5;
@@ -313,17 +339,15 @@ async function makeGenome() {
       }
       if (request !== generationRequest) return;
       if (!ready) throw new Error("The 3D viewer could not start.");
+      view?.setAnimation(!paused.value);
       revealedSpecimen.value = describeManifestation(
         selection.kind, selection.growth, anatomyReadout(selection.kind, canvas.value!),
       );
-      recentSpecies.push(selection.kind);
-      if (recentSpecies.length > 4) recentSpecies.shift();
     } else {
       lifeTime = 0;
+      illustrationTouch = undefined;
       if (!canvas2d.value?.getContext("2d")) throw new Error("The 2D viewer could not start.");
       draw2d();
-      recentAnatomies.push(anatomyKey(g));
-      if (recentAnatomies.length > 4) recentAnatomies.shift();
     }
   } catch (cause) {
     if (request !== generationRequest) return;
@@ -336,7 +360,7 @@ async function makeGenome() {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   if (request !== generationRequest) return;
   const lines = ["The quiet is changing.", "Something gathers in the dark.", "An unfamiliar presence holds."];
-  if (!reduced)
+  if (!reduced && !paused.value)
     for (let i = 0; i < lines.length; i++) {
       await new Promise((r) => setTimeout(r, 520));
       if (request !== generationRequest) return;
@@ -345,8 +369,30 @@ async function makeGenome() {
   genesis.value = false;
   stageReady.value = true;
   stage.value = 4;
+  if (selection) rememberManifestation(recentSpecies, selection.kind);
+  else {
+    recentIllustrations.push(form.kind);
+    if (recentIllustrations.length > 4) recentIllustrations.shift();
+  }
 }
 let lifeTime = 0;
+let illustrationTouch: { x: number; y: number; at: number } | undefined;
+function touchIllustration(event: PointerEvent | KeyboardEvent) {
+  const element = canvas2d.value;
+  const g = active.value;
+  if (!element || !g || !stageReady.value || paused.value) return;
+  if (event instanceof KeyboardEvent) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    illustrationTouch = { x: event.key === "ArrowLeft" ? -.38 : .38, y: 0, at: performance.now() };
+  } else {
+    if (!event.isPrimary || event.button !== 0) return;
+    const rect = element.getBoundingClientRect();
+    const point = illustrationContact(g, rect.width, rect.height, event.clientX - rect.left, event.clientY - rect.top);
+    if (Math.hypot(point.x, point.y) > 1.18) return;
+    illustrationTouch = { ...point, at: performance.now() };
+  }
+}
 function draw2d() {
   const element = canvas2d.value;
   const g = active.value;
@@ -361,7 +407,14 @@ function draw2d() {
     element.height = height;
   }
   const context = element.getContext("2d");
-  if (context) renderOrganism(context, g, 1, lifeTime * 0.12);
+  if (!context) return;
+  const age = illustrationTouch ? (performance.now() - illustrationTouch.at) / 1000 : 0;
+  if (age >= 1.65 || paused.value) illustrationTouch = undefined;
+  const contact = illustrationTouch ? {
+    ...illustrationTouch, strength: reduced ? .55 : contactEnvelope(age),
+  } : undefined;
+  renderOrganism(context, g, 1, lifeTime * .12 * (g.motionRate ?? 1), undefined,
+    { contact, motes: illustrationMatter.value, seconds: lifeTime });
 }
 function animate(now = performance.now()) {
   raf = requestAnimationFrame(animate);
@@ -369,10 +422,13 @@ function animate(now = performance.now()) {
   frameTime = now;
   if (document.hidden) return;
   if (dimension.value === "2d" && active.value && canvas2d.value) {
-    if (!paused.value && !reduced) lifeTime += dt;
+    if (!paused.value && !reduced) {
+      const rhythm = trace.value.resonance[3] ?? 0;
+      lifeTime += dt * (1 - rhythm * (.42 + .42 * Math.cos(lifeTime * 3.4)));
+    }
     draw2d();
   }
-  if (analyser) {
+  if (analyser && micStatus.value !== "interrupted") {
     const data = new Uint8Array(analyser.frequencyBinCount),
       wave = new Uint8Array(analyser.fftSize);
     analyser.getByteFrequencyData(data);
@@ -380,14 +436,19 @@ function animate(now = performance.now()) {
     const rms = Math.sqrt(wave.reduce((sum, v) => sum + (v - 128) ** 2, 0) / wave.length) / 128;
     audioLevel.value = rms;
     resonanceBins.value = Array.from(data.slice(0, 64), (v) => v / 255);
-    if (rms > 0.018) {
+    const profile = resonanceProfile(rms, data, dt);
+    if (profile && soundSamples.value > 12) {
+      trace.value.resonance = profile;
+      hasCapturedSound = true;
+      resonanceChoice.value = undefined;
+    }
+    if (rms > soundFloor) {
       soundSamples.value++;
       micStatus.value = soundSamples.value > 12 ? "captured" : "listening";
       micState.value =
         soundSamples.value > 12
           ? "Sound captured · your sound is shaping the specimen."
           : "Sound detected · gathering its resonance…";
-      trace.value.resonance = [rms / (rms + 0.08), data[5]! / 255, data[32]! / 255];
     } else {
       micStatus.value = soundSamples.value > 12 ? "captured" : "listening";
       micState.value =
@@ -411,6 +472,7 @@ function restart() {
   generationRequest++;
   clearExport();
   expandedViewer.value = false;
+  hasCapturedSound = false;
   endGesture();
   soundSamples.value = 0;
   micStatus.value = "inactive";
@@ -477,7 +539,8 @@ async function exportPng(plate = false) {
     if (dimension.value === "2d") {
       image.width = box.w;
       image.height = box.h;
-      renderOrganism(image.getContext("2d")!, active.value, 1, lifeTime * 0.12);
+      renderOrganism(image.getContext("2d")!, active.value, 1, lifeTime * .12 * (active.value.motionRate ?? 1), undefined,
+        { motes: illustrationMatter.value, seconds: lifeTime });
     }
     const scale = Math.min(box.w / image.width, box.h / image.height),
       w = image.width * scale,
@@ -570,7 +633,7 @@ function onKeydown(event: KeyboardEvent) {
 function onVisibilityChange() {
   if (!document.hidden) return;
   endGesture();
-  if (micSession) {
+  if (micSession && !micPending.value) {
     stopMic();
     micState.value = "Microphone stopped while away. Tap Enable microphone to reconnect, or choose a resonance below.";
   }
@@ -585,6 +648,7 @@ onMounted(() => {
   document.addEventListener("fullscreenchange", fullscreenChanged);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("resize", redrawGesture);
+  window.addEventListener("pagehide", stopMic);
 });
 watch(thought, (value) => {
   textHash.value = hashText(value);
@@ -605,15 +669,20 @@ onUnmounted(() => {
   document.removeEventListener("fullscreenchange", fullscreenChanged);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("resize", redrawGesture);
+  window.removeEventListener("pagehide", stopMic);
   stopMic();
   releaseViewer();
 });
 </script>
 <template>
-  <main class="shell">
+  <main class="shell" :class="{ 'motion-paused': paused }">
+    <div class="depth-light" :data-stage="stage" aria-hidden="true"></div>
     <header class="top">
       <a class="brand" href="#" @click.prevent="restart">HUMAN RESIDUE</a
       ><span class="edition">A BIOLOGY OF THE INTANGIBLE</span
+      ><button class="motion-control" :aria-pressed="paused" @click="paused = !paused">
+        {{ paused ? "Resume motion" : "Pause motion" }}
+      </button
       ><button class="about-link" @click="openAbout">About</button>
     </header>
     <section v-if="stage === -1" class="arrival">
@@ -627,7 +696,7 @@ onUnmounted(() => {
           unfamiliar form of life.
         </p>
         <p class="quiet">An experiment in alternative embodiment.</p>
-        <button class="primary" @click="start">Leave a trace <span aria-hidden="true">↗</span></button>
+        <button class="primary forward" @click="start">Leave a trace <span aria-hidden="true">↗</span></button>
         <p class="privacy">Inputs are processed on this device, without recording or transmission.</p>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -637,26 +706,26 @@ onUnmounted(() => {
       </div>
     </section>
     <section v-else-if="stage === -2" class="path-choice">
-      <p class="eyebrow">01 — CHOOSE YOUR LAB</p>
+      <p class="eyebrow">01 — THRESHOLD</p>
       <h1 tabindex="-1">Choose a dimension.</h1>
       <p class="path-intro">Two ways to explore speculative life.</p>
       <div class="path-options">
         <button class="path-option" :aria-pressed="dimension === '2d'" @click="dimension = '2d'">
           <span class="eyebrow">TWO DIMENSIONS</span>
           <strong>2D experience</strong>
-          <span>Leave a gesture, resonance, thought and instinct to reveal your two-dimensional specimen.</span>
+          <span>Encounter your specimen as a living illustration.</span>
           <span class="path-arrow" aria-hidden="true">↗</span>
         </button>
         <button class="path-option" :aria-pressed="dimension === '3d'" @click="dimension = '3d'">
           <span class="eyebrow">THREE DIMENSIONS</span>
           <strong>3D experience</strong>
-          <span>Leave a gesture, resonance, thought and instinct to reveal your three-dimensional specimen.</span>
+          <span>Encounter a form you can turn and touch.</span>
           <span class="path-arrow" aria-hidden="true">↗</span>
         </button>
       </div>
       <div class="actions">
         <button class="text-button" @click="stage = -1">← Back to introduction</button>
-        <button class="primary" :disabled="!dimension" @click="continueDimension">Continue <span aria-hidden="true">↗</span></button>
+        <button class="primary forward" :disabled="!dimension" @click="continueDimension">Continue <span aria-hidden="true">↗</span></button>
       </div>
     </section>
     <section v-else-if="stage < 4" class="journey">
@@ -698,9 +767,7 @@ onUnmounted(() => {
             ">
             Clear traces
           </button>
-          <div class="action-group">
-            <button class="primary" @click="finishGesture">Continue <span aria-hidden="true">→</span></button>
-          </div>
+          <button class="primary forward" @click="finishGesture">Continue <span aria-hidden="true">↗</span></button>
         </div>
       </template>
       <template v-else-if="stage === 1">
@@ -722,16 +789,14 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="actions">
-          <button class="text-button" :disabled="micStatus === 'requesting'" @click="micOn ? stopMic() : startMic()">
+          <button class="microphone-button" @click="adjustMicrophone">
             {{
-              micOn ? "Stop microphone" : micStatus === "requesting" ? "Requesting permission…" : "Enable microphone"
+              micPending ? "Cancel microphone request" : micStatus === "interrupted" || micStatus === "unavailable"
+                ? "Retry microphone" : micOn ? "Stop microphone" : "Enable microphone"
             }}
           </button>
-          <div class="action-group">
-            <button class="primary" @click="continueResonance">
-              Continue <span aria-hidden="true">→</span>
-            </button>
-          </div>
+          <button v-if="micStatus === 'interrupted'" class="text-button" @click="stopMic">Stop microphone</button>
+          <button class="primary forward" @click="continueResonance">Continue <span aria-hidden="true">↗</span></button>
         </div>
         <fieldset class="sound-alternatives">
           <legend>Or choose a resonance without a microphone</legend>
@@ -768,7 +833,7 @@ onUnmounted(() => {
             }"></div>
         </div>
         <div class="actions">
-          <button class="primary" @click="submitThought">Continue <span aria-hidden="true">→</span></button>
+          <button class="primary forward" @click="submitThought">Continue <span aria-hidden="true">↗</span></button>
         </div>
         <p class="privacy" id="thought-privacy">
           Leave something unfinished. Your words stay on this device and are not included in the artwork.
@@ -791,7 +856,9 @@ onUnmounted(() => {
       </div>
       <div class="specimen-grid">
         <div class="viewer" :class="{ 'viewer-expanded': expandedViewer }">
-          <canvas v-if="dimension === '2d'" ref="canvas2d" aria-label="Two dimensional procedural specimen"></canvas>
+          <canvas v-if="dimension === '2d'" ref="canvas2d" tabindex="0"
+            aria-label="Two dimensional specimen. Touch the form or use the arrow keys to disturb it."
+            @pointerdown="touchIllustration" @keydown="touchIllustration"></canvas>
           <canvas
             v-else
             :key="canvasRevision"
@@ -801,7 +868,7 @@ onUnmounted(() => {
           ><span class="view-note">{{
             stageReady
               ? dimension === "2d"
-                ? "TWO-DIMENSIONAL SPECIMEN"
+                ? "TOUCH THE SPECIMEN · OR USE THE ARROW KEYS"
                 : "TOUCH THE SPECIMEN · DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
               : "RESOLVING ANATOMY"
           }}</span>
@@ -823,8 +890,8 @@ onUnmounted(() => {
           <p class="eyebrow">SPECIMEN HR—{{ active?.seed.toString(16).toUpperCase() }}</p>
           <h2 class="species-name">{{ currentSpecimen?.name }}</h2>
           <p class="classify">{{ currentSpecimen?.classification }}</p>
-          <h3 class="eyebrow">{{ revealedSpecimen ? "FIELD OBSERVATION" : "ANATOMICAL CHARACTERISTICS" }}</h3>
-          <p>{{ currentSpecimen?.description }}</p>
+          <h3 class="eyebrow">FIELD OBSERVATION</h3>
+          <p class="field-prose">{{ currentSpecimen?.description }}</p>
           <blockquote>{{ currentSpecimen?.note }}</blockquote>
           <div v-if="!revealedSpecimen" class="influence">
             <h3 class="eyebrow">EVIDENCE OF THE ENCOUNTER</h3>
@@ -833,7 +900,7 @@ onUnmounted(() => {
             <p>Morphological lineage · {{ active?.family }}</p>
             <p>Specimen notes · a procedural interpretation of human traces.</p>
           </div>
-          <button class="primary" :aria-expanded="preservation" @click="showPreservation">
+          <button class="primary forward" :aria-expanded="preservation" @click="showPreservation">
             Preserve this specimen <span aria-hidden="true">↓</span>
           </button>
         </aside>

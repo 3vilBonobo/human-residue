@@ -65,12 +65,52 @@ h1:focus {
 
 /* Shell and navigation */
 .shell {
+  isolation: isolate;
   min-height: 100vh;
   max-width: 1500px;
   margin: auto;
   padding: 30px clamp(22px, 5vw, 76px) 20px;
   display: flex;
   flex-direction: column;
+}
+.depth-light {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  --depth-lit: #344c43;
+  --depth-return: #31292a;
+}
+.depth-light[data-stage="0"] { --depth-lit: #354940; }
+.depth-light[data-stage="1"] { --depth-lit: #294850; --depth-return: #34283d; }
+.depth-light[data-stage="2"] { --depth-lit: #423a50; --depth-return: #44392a; }
+.depth-light[data-stage="3"] { --depth-lit: #2c4b46; --depth-return: #493433; }
+.depth-light[data-stage="4"], .depth-light[data-stage="5"] { --depth-lit: #293943; --depth-return: #46342b; }
+.depth-light::before, .depth-light::after {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  transition: background-color 1.8s var(--trace-ease);
+}
+.depth-light::before {
+  background-color: var(--depth-lit);
+  mask-image: radial-gradient(ellipse at 68% 28%, #000 0%, #0007 24%, transparent 57%);
+  animation: depth-drift 32s ease-in-out infinite alternate;
+  opacity: .43;
+}
+.depth-light::after {
+  background-color: var(--depth-return);
+  mask-image: radial-gradient(ellipse at 21% 76%, #000 0%, #0005 31%, transparent 61%);
+  animation: depth-drift 42s -17s ease-in-out infinite alternate-reverse;
+  opacity: .38;
+}
+@keyframes depth-drift {
+  0% { transform: translate(-5%, -4%) scale(1.02); }
+  100% { transform: translate(6%, 6%) scale(1.14); }
+}
+.motion-paused *, .motion-paused *::before, .motion-paused *::after {
+  animation-play-state: paused !important;
 }
 .top {
   min-height: 48px;
@@ -97,8 +137,13 @@ h1:focus {
   color: #abb6ad;
 }
 .about-link {
-  margin-left: auto;
   text-transform: uppercase;
+}
+.motion-control {
+  margin-left: auto;
+  color: #b7c5bb;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .eyebrow {
   text-transform: uppercase;
@@ -177,7 +222,38 @@ h1:focus {
 .primary:focus-visible {
   background-color: #18211e;
 }
-
+.forward {
+  margin-inline-start: auto;
+}
+.forward, .path-option, .choice-row button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.forward::before, .path-option::before, .choice-row button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 10%, #a2b78a20 39%, #99b4ac28 54%, transparent 85%);
+  background-size: 220% 100%;
+  animation: threshold-light 16s ease-in-out infinite alternate;
+  opacity: .43;
+  transition: opacity 850ms var(--trace-ease);
+  pointer-events: none;
+}
+.forward:focus-visible::before, .path-option:focus-visible::before, .choice-row button:focus-visible::before {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .forward:hover:not(:disabled)::before, .path-option:hover::before, .choice-row button:hover::before { opacity: 1; }
+}
+.path-option:nth-child(even)::before, .choice-row button:nth-child(even)::before { animation-delay: -7s; }
+.forward:disabled::before { opacity: .16; animation-play-state: paused; }
+@keyframes threshold-light {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
 .arrival-copy > .primary {
   min-width: 252px;
   min-height: 54px;
@@ -445,24 +521,32 @@ h1:focus {
   color: #b4c3b7;
   min-height: 18px;
 }
-.actions,
-.action-group {
+.actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
 }
 .actions .primary {
-  margin: 20px 0 0;
-}
-.action-group {
-  flex-wrap: wrap;
+  margin-block-start: 20px;
 }
 .text-button {
   font-size: 12px;
   color: #b6c2b8;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+.microphone-button {
+  margin-block-start: 20px;
+  padding: 10px 14px;
+  border: 1px solid #546a61;
+  background: #25342c74;
+  color: #e5e2d8;
+  font-size: 13px;
+}
+.viewer canvas:focus-visible {
+  outline: 2px solid #d5bd86;
+  outline-offset: -3px;
 }
 
 /* Resonance input */
@@ -824,12 +908,10 @@ h1:focus {
   margin-top: 22px;
   margin-bottom: 14px;
 }
-.specimen-copy > p:not(.eyebrow):not(.classify) {
-  font:
-    15px/1.8 Arial,
-    Helvetica,
-    sans-serif;
-  color: #ced1c8;
+.specimen-copy > p.field-prose {
+  max-width: 37ch;
+  font: 400 clamp(18px, 1.65vw, 23px)/1.62 Georgia, serif;
+  color: #e5dfd1;
 }
 .specimen-copy blockquote {
   margin: 26px 0;
@@ -1059,6 +1141,9 @@ h1:focus {
   .shell {
     padding: 18px 20px 16px;
   }
+  .top {
+    gap: clamp(5px, 2.5vw, 18px);
+  }
   .edition {
     display: none;
   }
@@ -1124,10 +1209,6 @@ h1:focus {
   .actions {
     flex-wrap: wrap;
     gap: 10px;
-  }
-  .actions .action-group {
-    margin-left: auto;
-    gap: 16px;
   }
   .actions .primary {
     min-width: 145px;

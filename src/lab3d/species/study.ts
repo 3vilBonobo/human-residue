@@ -3,6 +3,7 @@ import { color, mix } from "three/tsl";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Trace } from "../../engine/traces";
 import type { StudyGrowth } from "./growth";
+import { currentPosition, suspendedMatter } from "../../engine/suspended-matter";
 
 export type StudyTarget = {
   canvas: HTMLCanvasElement;
@@ -32,13 +33,36 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
   let silhouette = false;
   let flat: THREE.MeshBasicMaterial | undefined;
   const backdrop = appearance ? createBackdrop(appearance.atmosphere) : undefined;
-  if (appearance) applyTraceAppearance(scene, appearance);
+  if (appearance) {
+    applyTraceAppearance(scene, appearance);
+    if (appearance.profile) {
+      const { x, y } = appearance.profile;
+      const spread = x - y;
+      for (const body of scene.children) {
+        if (body instanceof THREE.Group) {
+          body.scale.multiply(new THREE.Vector3(1 + .34 * spread, 1 - .34 * spread, 1 + .14 * appearance.reach));
+        }
+      }
+    }
+  }
   if (backdrop) scene.background = backdrop;
+  const matter = appearance ? createMatter(scene, appearance.seed) : undefined;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let waterTime = 0;
+  let previous: number | undefined;
   return {
     signal: abort.signal,
     get animation() { return animation && !silhouette; },
     get interactive() { return animation && !silhouette; },
     get silhouette() { return silhouette; },
+    render(now: number) {
+      if (matter && !reduced.matches && animation && !silhouette && previous !== undefined) {
+        waterTime += Math.max(0, Math.min(.05, (now - previous) / 1000));
+        matter.place(waterTime);
+      }
+      previous = now;
+      renderer.render(scene, camera);
+    },
     async start(observe: () => ResizeObserver) {
       await renderer.init();
       if (abort.signal.aborted) {
@@ -65,6 +89,7 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
       setSilhouette(enabled) {
         if (silhouette === enabled) return;
         silhouette = enabled;
+        if (matter) matter.mesh.visible = !enabled;
         if (enabled) {
           flat ??= new THREE.MeshBasicMaterial({ color: 0xd4e1dc, side: THREE.DoubleSide });
           scene.overrideMaterial = flat;
@@ -98,6 +123,41 @@ export function studyResources(scene: THREE.Scene, renderer: THREE.WebGPURendere
       },
     }),
   };
+}
+
+function createMatter(scene: THREE.Scene, seed: number) {
+  const box = new THREE.Box3();
+  for (const body of scene.children) if (body instanceof THREE.Group) box.expandByObject(body);
+  const origin = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const span = Math.max(3, size.x, size.y, size.z);
+  const motes = suspendedMatter(seed, 26);
+  const geometry = new THREE.IcosahedronGeometry(1, 0);
+  const material = new THREE.MeshBasicMaterial({ color: 0xb9e2d9, transparent: true, opacity: .31, depthWrite: false });
+  const mesh = new THREE.InstancedMesh(geometry, material, motes.length);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const pose = new THREE.Object3D();
+  const place = (seconds: number) => {
+    for (const [index, mote] of motes.entries()) {
+      const { x, y } = currentPosition(mote, seconds);
+      pose.position.set(origin.x + (x - .5) * span * 2.25, origin.y + (.5 - y) * span * 1.7,
+        origin.z + (mote.depth - .5) * span * 1.2);
+      const radius = span * (.0011 + .0018 * mote.size);
+      pose.scale.set(radius, radius * (mote.strand ? 3.6 : 1), radius);
+      pose.rotation.set(0, 0, mote.phase);
+      pose.updateMatrix();
+      mesh.setMatrixAt(index, pose.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  place(0);
+  return { mesh, place };
+}
+
+export function rhythmStep(elapsed: number, animationTime: number, growth?: StudyGrowth) {
+  const rhythm = growth?.rhythm ?? 0;
+  return elapsed * (1 - rhythm * (.42 + .42 * Math.cos(animationTime * (2.4 + (growth?.cadence ?? 1)))));
 }
 
 const atmosphereTints = [0x789b9f, 0x9cad85, 0xd8956e, 0xb6a4c4, 0xd3be80, 0xba869b];

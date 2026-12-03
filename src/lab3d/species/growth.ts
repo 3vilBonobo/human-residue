@@ -18,6 +18,15 @@ export function growthFromTrace(trace: Trace, seed: number) {
   const density = unit(instinct[3]);
   const rhythmDetail = unit(resonance[1]);
   const textSeed = textHash(thought.trim().toLowerCase());
+  const phrase = thought.trim();
+  const fragments = phrase.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const repetition = fragments.length > 1 ? 1 - new Set(fragments.map(word => word.toLowerCase())).size / fragments.length : 0;
+  const articulation = phrase ? Math.min(1, (phrase.match(/[.!?;,:—\n]/g)?.length ?? 0) / 5) : 0;
+  const path = trace.path;
+  const profile = path?.length ? {
+    x: Math.max(...path.map(point => point[0])) - Math.min(...path.map(point => point[0])),
+    y: Math.max(...path.map(point => point[1])) - Math.min(...path.map(point => point[1])),
+  } : undefined;
   return {
     seed: (seed ^ textSeed) >>> 0,
     axis: turn < 0.34 ? "straight" : turn < 0.69 ? "curved" : "forked",
@@ -32,7 +41,11 @@ export function growthFromTrace(trace: Trace, seed: number) {
     compact: density >= 0.68,
     parts: Math.round(5 + rhythmDetail * 10),
     cadence: 0.48 + 1.53 * unit(resonance[0]) + 0.12 * unit(resonance[2]),
-    path: trace.path,
+    rhythm: unit(resonance[3], 0),
+    repetition,
+    articulation,
+    profile,
+    path,
   } as const;
 }
 

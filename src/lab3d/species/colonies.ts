@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { bumpMap, color, float, mix, mx_noise_float, positionLocal, smoothstep, uv } from "three/tsl";
 import { random } from "../../engine/genome";
 import { growthFromTrace, referenceTrace, type StudyGrowth } from "./growth";
-import { observeCanvas, rendererLabel, studyResources, type StudyTarget, type StudyView } from "./study";
+import { observeCanvas, rendererLabel, rhythmStep, studyResources, type StudyTarget, type StudyView } from "./study";
 
 const tau = 2 * Math.PI;
 const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
@@ -316,7 +316,7 @@ export function mountColony({ canvas, report, appearance, controls, params = new
     let previous = performance.now();
     await renderer.setAnimationLoop(now => {
       orbit.update();
-      if (runtime.animation && !reduced.matches) time += Math.max(0, Math.min(0.05, (now - previous) / 1000));
+      if (runtime.animation && !reduced.matches) time += rhythmStep(Math.max(0, Math.min(0.05, (now - previous) / 1000)), time, appearance);
       previous = now;
       const age = Math.max(0, (now - starting) / 1000);
       const response = age < 1.5 ? (reduced.matches ? 0.78 : 8.6 * age * Math.exp(-4.3 * age)) : 0;
@@ -333,7 +333,7 @@ export function mountColony({ canvas, report, appearance, controls, params = new
         member.joint.scale.set(1 - squeeze, 1 + (anomalia ? -0.19 : 0.32) * squeeze, 1 - squeeze);
         member.joint.rotation.z = member.rest + contact * (i % 2 ? -0.46 : 0.46);
       }
-      renderer.render(scene, camera);
+      runtime.render(now);
     });
     if (!signal.aborted) report(rendererLabel(renderer));
   }
