@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Human Residue">
+  <defs>
+    <linearGradient id="tissue" x1="7" y1="9" x2="39" y2="39" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c5e7d0"/>
+      <stop offset=".62" stop-color="#72aaa0"/>
+      <stop offset="1" stop-color="#d0aa72"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="#101a18"/>
+  <path d="M37 12C30 7 15 10 10 20c-5 10 1 17 10 18 10 1 18-6 19-16" fill="none" stroke="url(#tissue)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M31 16c-4-3-12 0-15 5-4 6 0 11 6 11 7 0 11-5 11-10" fill="none" stroke="#a9c8b3" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="25" cy="23" r="3.7" fill="#e1bc81"/>
+</svg>
