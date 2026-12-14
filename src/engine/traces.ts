@@ -1,4 +1,4 @@
-import { createGenome, families, materials, random, type Genome } from "./genome";
+import { createGenome, familiesFor, materials, random, type Dimension, type Genome } from "./genome";
 
 export type GesturePoint = { x: number; y: number; t: number };
 export type Trace = {
@@ -63,10 +63,11 @@ export function measureGesture(points: GesturePoint[]): Pick<Trace, "gesture" | 
 }
 
 /** Entropy varies the individual; participant traits directly control anatomy. */
-export function genomeFromTrace(trace: Trace, entropy: number): Genome {
+export function genomeFromTrace(trace: Trace, entropy: number, dimension?: Dimension): Genome {
   const { gesture, resonance, instinct, thought } = trace;
   const seed = (textHash(thought) ^ entropy) >>> 0;
-  const family = families[Math.floor(random(seed ^ 0x6a09e667)() * families.length)]!;
+  const pool = familiesFor(dimension);
+  const family = pool[Math.floor(random(seed ^ 0x6a09e667)() * pool.length)]!;
   const material = materials[Math.floor(random(seed ^ 0x3c6ef372)() * materials.length)]!;
   const g = createGenome(seed, family, material);
   const words = thought.trim().split(/\s+/u).filter(Boolean);
@@ -96,10 +97,10 @@ export const anatomyKey = (g: Genome) => `${g.family}/${g.morphology ?? g.seed %
 
 /** Preserve input traits while avoiding the last four body plans and consecutive lineages.
  * The caller stores anatomy keys only, never participant text, sound or drawing data. */
-export function chooseNovelGenome(trace: Trace, entropy: number, recent: readonly string[]): Genome {
-  let candidate = genomeFromTrace(trace, entropy);
+export function chooseNovelGenome(trace: Trace, entropy: number, recent: readonly string[], dimension?: Dimension): Genome {
+  let candidate = genomeFromTrace(trace, entropy, dimension);
   for (let attempt = 0; attempt < 64; attempt++) {
-    candidate = genomeFromTrace(trace, (entropy + Math.imul(attempt, 0x9e3779b9)) >>> 0);
+    candidate = genomeFromTrace(trace, (entropy + Math.imul(attempt, 0x9e3779b9)) >>> 0, dimension);
     const previousFamily = recent.at(-1)?.split('/')[0];
     if (!recent.slice(-4).includes(anatomyKey(candidate)) && candidate.family !== previousFamily) break;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { createGenome, families, type Genome } from "../engine/genome";
+import { createGenome, families3d, type Genome } from "../engine/genome";
 import { createLivingOrganism, colonize } from "./living";
 import { CreatureBehaviour } from "./behavior";
 
@@ -77,7 +77,7 @@ describe("living anatomy", () => {
     }
   });
   it("makes finite, bounded geometry for every family and body plan", () => {
-    for (const family of families)
+    for (const family of families3d)
       for (const morphology of [0, 1, 2]) {
         const g = { ...createGenome(921, family), morphology };
         const root = createLivingOrganism(g);
@@ -94,12 +94,16 @@ describe("living anatomy", () => {
         });
       }
   }, 12000);
+  it("gives every 3D family distinct geometry at the same seed", () => {
+    const hashes = families3d.map(family => fingerprint(createGenome(921, family)).hash);
+    expect(new Set(hashes).size).toBe(families3d.length);
+  });
   it("reproduces geometry and keeps material randomness separate", () => {
     const g = createGenome(951, "Tentacularia");
     expect(fingerprint(g, 1)).toEqual(fingerprint(g, 992));
   });
   it("renders chamber, path and proportion changes in every family", () => {
-    for (const family of families) {
+    for (const family of families3d) {
       const g = { ...createGenome(951, family), chambers: 5 };
       const a = fingerprint(g);
       expect(fingerprint({ ...g, chambers: 17 })).not.toEqual(a);

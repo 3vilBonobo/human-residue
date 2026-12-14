@@ -1,5 +1,6 @@
 import type { Genome } from "../engine/genome";
-import { anatomyNames, anatomyVariant } from "../engine/morphology";
+import { cellLineage, cellMovement, spatialLineage, spatialMovement } from "../engine/lineages";
+import { familyAnatomyNames, anatomyVariant } from "../engine/morphology";
 
 // Shared by the renderer and observations, so a chromatic description follows the actual surfaces.
 export function chromaticHues(hue: number): number[] {
@@ -47,7 +48,7 @@ const surfaces: Record<Genome["material"], string> = {
   Membranous: "A soft reflective finish gives the surface the suggestion of membrane.",
 };
 
-const reflections: Record<Genome["family"], string> = {
+const reflections: Partial<Record<Genome["family"], string>> = {
   Radiolaria: "Look through the lattice and the spaces start to feel as much a part of the body as the struts.",
   Amorphia: "Every fold leaves a place that can only be seen when another part of the body moves aside.",
   Tentacularia: "The feelers reach into the dark beyond the body. It is hard to say where the creature ends.",
@@ -63,7 +64,7 @@ const reflections: Record<Genome["family"], string> = {
 };
 
 export function describeSpecimen(g: Genome, still = false) {
-  const genera: Record<Genome["family"], readonly string[]> = {
+  const genera: Partial<Record<Genome["family"], readonly string[]>> = {
     Radiolaria: ["Asterocrypta", "Luminarch", "Orbivora"], Amorphia: ["Velafold", "Mollispectra", "Rugosa"],
     Tentacularia: ["Nectavela", "Umbrolith", "Peloris"], Mycelia: ["Dendromyra", "Fungora", "Vasculis"],
     Colonialia: ["Sociella", "Catenara", "Myrioform"], Anomalia: ["Kinetarch", "Vesperion", "Orphicline"],
@@ -72,12 +73,16 @@ export function describeSpecimen(g: Genome, still = false) {
     Vermis: ["Annulora", "Setivermis", "Pelorina"], Cephalid: ["Nautilune", "Velocoris", "Mantyra"],
   };
   const epithets = ["cineris", "praedans", "abyssalis", "fugax", "stellaris", "pallida", "nocturna", "ferox", "lateralis", "undulata", "tenebris", "serrata", "peregri", "lucida", "mutans", "sibilans", "caerulea", "silvatica"];
-  const familyGenius = genera[g.family];
+  const familyGenius = genera[g.family] ?? [g.family];
+  const cell = cellLineage(g.family);
+  const spatial = spatialLineage(g.family);
   const name = `${familyGenius[Math.floor(g.seed / 17) % familyGenius.length]} ${epithets[Math.floor(g.seed / 47) % epithets.length]}`;
   const colours = [...new Set(chromaticHues(g.hue).map(hueName))];
   const colour = colours.length === 1 ? colours[0] : `${colours.slice(0, -1).join(", ")} and ${colours.at(-1)}`;
   const movement = still
     ? "The specimen is held still for observation."
+    : cell ? cellMovement[cell[2]]
+    : spatial ? spatialMovement[spatial[2]]
     : g.family === "Carapacea" || g.family === "Vermis"
       ? "Jointed segments hold their posture, then gather in short defensive contractions."
       : g.family === "Echinida" || g.family === "Cephalid"
@@ -94,7 +99,7 @@ export function describeSpecimen(g: Genome, still = false) {
     Helicozoa: "Repeated chambers turn outward in a widening coil.",
     Cephalid: "Two translucent fins open beside an elongated mantle.",
   };
-  const structure = `${anatomyNames[g.family][anatomyVariant(g)]}. ${architecture[g.family] ??
+  const structure = cell ? cell[0] + "." : `${spatial?.[0] ?? familyAnatomyNames(g.family)[anatomyVariant(g)]}. ${architecture[g.family] ??
     `${chamberCount} filtration chambers follow its growth structure.`}`;
   return {
     name,
@@ -106,6 +111,6 @@ export function describeSpecimen(g: Genome, still = false) {
     ]
       .filter(Boolean)
       .join(" "),
-    note: reflections[g.family],
+    note: reflections[g.family] ?? (cell?.[0] ?? spatial?.[0] ?? g.family) + ".",
   };
 }

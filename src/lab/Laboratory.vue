@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { createGenome, families, materials, type Family, type Genome } from "../engine/genome";
+import { createGenome, families2d, materials, type Family, type Genome } from "../engine/genome";
 import { renderOrganism } from "../engine/render";
 const family = ref<Family | "All">("All"),
   material = ref("All"),
@@ -14,6 +14,7 @@ const genomes = computed(() =>
       seed.value + i,
       family.value === "All" ? undefined : family.value,
       material.value === "All" ? undefined : (material.value as Genome["material"]),
+      "2d",
     ),
   ),
 );
@@ -34,8 +35,9 @@ function drawAll() {
 }
 onMounted(() => {
   drawAll();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const loop = () => {
-    tick.value += 0.003;
+    if (!reduced.matches) tick.value += 0.003;
     const c = document.querySelector<HTMLCanvasElement>("#hero");
     if (c && genomes.value[selected.value]) paint(c, genomes.value[selected.value]!, true);
     frame = requestAnimationFrame(loop);
@@ -80,7 +82,7 @@ onMounted(() => window.addEventListener("beforeunload", () => cancelAnimationFra
     <section class="intro">
       <p class="eyebrow">MORPHOLOGY ENGINE · SEED {{ seed }}</p>
       <h1>Forms of <em>elsewhere.</em></h1>
-      <p class="deck">A study in imaginary life. Six anatomies, a single set of generative rules.</p>
+      <p class="deck">A study in imaginary life. {{ families2d.length }} families of procedural organisms.</p>
     </section>
     <section class="workbench">
       <div class="hero-wrap">
@@ -127,7 +129,7 @@ onMounted(() => window.addEventListener("beforeunload", () => cancelAnimationFra
             >FAMILY
             <select v-model="family">
               <option>All</option>
-              <option v-for="f in families" :key="f">{{ f }}</option>
+              <option v-for="f in families2d" :key="f">{{ f }}</option>
             </select></label
           ><label
             >MATERIAL

@@ -1,5 +1,6 @@
 import { random, type Family } from "../engine/genome";
-import { speciesKinds } from "../lab3d/species/catalog";
+import { spatialFamilies, spatialLineages, type SpatialForm } from "../engine/lineages";
+import { publicSpeciesKinds, speciesKinds, type PublicStudyKind } from "../lab3d/species/catalog";
 import { growthFromTrace, type StudyKind } from "../lab3d/species/growth";
 import { textHash, type Trace } from "../engine/traces";
 
@@ -50,11 +51,11 @@ export function illustrationPlan(kind: StudyKind) {
 const historyKey = "human-residue:recent-3d";
 const historySize = 4;
 
-export function readManifestationHistory(): StudyKind[] {
+export function readManifestationHistory(): PublicStudyKind[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(historyKey) ?? "[]");
     if (Array.isArray(saved)) {
-      return saved.filter((kind): kind is StudyKind => speciesKinds.includes(kind)).slice(-historySize);
+      return saved.filter((kind): kind is PublicStudyKind => publicSpeciesKinds.includes(kind)).slice(-historySize);
     }
   } catch {
     // The in-memory history still works when storage is disabled.
@@ -62,7 +63,7 @@ export function readManifestationHistory(): StudyKind[] {
   return [];
 }
 
-export function rememberManifestation(recent: StudyKind[], kind: StudyKind) {
+export function rememberManifestation(recent: PublicStudyKind[], kind: PublicStudyKind) {
   recent.push(kind);
   if (recent.length > historySize) recent.shift();
   try {
@@ -72,7 +73,7 @@ export function rememberManifestation(recent: StudyKind[], kind: StudyKind) {
   }
 }
 
-export function chooseManifestation(trace: Trace, seed: number, recent: readonly StudyKind[]) {
+export function chooseManifestation(trace: Trace, seed: number, recent: readonly PublicStudyKind[]) {
   const measured = growthFromTrace(trace, seed);
   const unit = (value: number) => Math.min(1, Math.max(0, value));
   const turn = Number.isFinite(trace.gesture[1]) ? trace.gesture[1]! : .5;
@@ -114,4 +115,20 @@ export function chooseManifestation(trace: Trace, seed: number, recent: readonly
     return score < choice.score ? { kind: result.kind, score } : choice;
   }, { kind: best.kind, score: Infinity });
   return { kind: chosen.kind, growth };
+}
+
+const spatialSilhouette: Record<SpatialForm, number> = {
+  fin: 0, coil: 0, arms: 1, walker: 1, fan: 2, chain: 3, vessel: 3, bell: 4, cage: 5, valve: 5,
+};
+
+// Each attention choice keeps its existing silhouette group across both sets of species.
+export function choosePublicManifestation(trace: Trace, seed: number, recent: readonly PublicStudyKind[]) {
+  const original = chooseManifestation(trace, seed, recent);
+  const draw = random(seed ^ textHash(trace.thought) ^ 0x82bd33a9);
+  if (draw() < .5) return original;
+  const group = silhouetteBySpecies.get(original.kind);
+  const matching = spatialFamilies.filter(family => spatialSilhouette[spatialLineages[family][1]] === group);
+  const candidates = matching.filter(family => !recent.includes(family));
+  const pool = candidates.length ? candidates : matching;
+  return { kind: pool[Math.floor(draw() * pool.length)]!, growth: original.growth };
 }

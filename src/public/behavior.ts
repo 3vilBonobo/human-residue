@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { anatomyVariant } from "../engine/morphology";
-import type { Genome } from "../engine/genome";
+import type { Genome, SharedFamily } from "../engine/genome";
+import { spatialLineage } from "../engine/lineages";
 
 type Response = "withdraw" | "contract" | "strike" | "fold" | "flare" | "scatter" | "coil" | "spin" | "seal";
 
-const responses: Record<Genome["family"], readonly Response[]> = {
+const responses: Record<SharedFamily, readonly Response[]> = {
   Radiolaria: ["seal", "withdraw", "spin"],
   Tentacularia: ["contract", "withdraw", "strike"],
   Amorphia: ["fold", "withdraw", "flare"],
@@ -65,8 +66,8 @@ export class CreatureBehaviour {
       this.responseVelocity = 10.5;
       return;
     }
-    const variants = responses[this.genome.family];
-    this.response = variants[(this.contact++ + anatomyVariant(this.genome)) % variants.length]!;
+    const variants = responses[this.genome.family as SharedFamily] ?? ["withdraw"];
+    this.response = spatialLineage(this.genome.family)?.[2] ?? variants[(this.contact++ + anatomyVariant(this.genome)) % variants.length]!;
     // A local mass-spring impulse: quick protective onset, damped return, no looping wobble.
     this.responseSignal = 0;
     this.responseVelocity = 8.5;

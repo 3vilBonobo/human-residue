@@ -20,13 +20,11 @@ Human Residue is a participatory computational artwork exploring identity, embod
 
 ## Anatomy and lineage
 
-The six families are Radiolaria, Amorphia, Tentacularia, Mycelia, Colonialia and Anomalia. Species names and descriptions are fictional; descriptions follow the rendered family, surface, colour and movement. They do not infer psychological characteristics.
+The public 3D catalog contains 60 entries. The 30 trace-grown species share the viewer with 30 added procedural families, including articulated walkers, fluted bells, open cages, suspended chambers, and folding fins. Attention guides the choice of silhouette. Gesture, resonance, and thought shape anatomy and motion, and recent species IDs help avoid repeated encounters.
 
-Both paths use the same synthetic genome from the participant's traces, then render it with distinct 2D and 3D engines. This is an artistic translation, rather than a scientific interpretation of the participant.
+The 2D path includes 12 established families and 40 protozoa-inspired families, with contractile stalks, creeping lobes, swimming flagella, beating cilia, and colonies that pulse in sequence. Both dimensions respond to contact. Their classification and names are fictional.
 
-The active 3D factory is `src/public/living.ts`, shared by the public experience and 3D laboratory. It uses space colonization for vascular networks, repeated chamber-and-conduit growth rules, tapered sweeps, open pleated membranes and ribbed cages. Traveling phase waves deform connected tissues coherently. This edition has six lineages with three body plans each, plus continuous input and seed variation; it does not yet contain 100 distinct species or physical locomotion simulation.
-
-For visual review during development, open `/qa/living-review.html` for 24 specimens and `/qa/input-influence.html` for seven controlled input/motion comparisons. These QA pages are separate from the public build.
+The 3D catalog is also available in the species lab.
 
 ## Privacy
 
@@ -42,7 +40,7 @@ npm test
 npm run build
 ```
 
-The default entry point is `index.html` / `src/public/Experience.vue`. `src/public/specimen.ts` provides the public specimen descriptions. `src/engine/genome.ts` defines the shared genome and six lineages. `src/engine/render.ts` supports the separate 2D morphology laboratory.
+The default entry point is `index.html` / `src/public/Experience.vue`. `src/public/specimen.ts` provides the public specimen descriptions. `src/engine/genome.ts` defines the shared genome and draws from the family definitions in `src/engine/lineages.ts`. `src/engine/render.ts` renders the public 2D path and the morphology laboratory.
 
 The standalone laboratories remain separate development entries: `vite build --mode laboratory` produces `dist-lab`; `vite build --mode 3d-lab` produces `dist-3d-lab`. The default build contains both public result paths in `dist`.
 

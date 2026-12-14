@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { random, type Genome } from "../engine/genome";
-import { anatomyNames, anatomyVariant } from "../engine/morphology";
+import { familyAnatomyNames, anatomyVariant } from "../engine/morphology";
+import { spatialLineage, type SpatialForm } from "../engine/lineages";
+import { growSpatialAnatomy } from "./spatial-anatomy";
 import { chromaticHues } from "./specimen";
 import type { RenderOptions } from "./implicit";
 import { attachArticulation, growingShell } from "./articulation";
@@ -165,18 +167,39 @@ vec3 lifeDeform(vec3 p) {
     p.xz *= pulse;
   } else if (uLifeMode < 1.5) {
     p.xz *= 1.0 + uLifeAmplitude * 0.18 * sin(phase * 1.4 - p.y * 2.0);
-  } else {
+  } else if (uLifeMode < 2.5) {
     p.xz *= 1.0 + uLifeAmplitude * 0.12 * sin(phase * 1.1 + p.y * 1.5);
+  } else if (uLifeMode < 3.5) {
+    p.xz *= 1.0 + uLifeAmplitude * 0.21 * sin(phase * 1.25 - p.y * 3.0);
+  } else if (uLifeMode < 4.5) {
+    float pulse = sin(phase * 2.0 - p.y * 3.8);
+    p.xz *= 1.0 + uLifeAmplitude * pulse;
+    p.y *= 1.0 - uLifeAmplitude * pulse * 0.54;
+  } else if (uLifeMode < 5.5) {
+    float wave = sin(phase * 2.5 - p.y * 6.2);
+    p.y += uLifeAmplitude * wave * 0.69;
+    p.xz *= 1.0 + uLifeAmplitude * wave * 0.62;
+  } else if (uLifeMode < 6.5) {
+    float distal = min(1.0, length(p.xz));
+    p.z += uLifeAmplitude * distal * sin(phase * 2.6 - p.y * 4.5) * 1.4;
+  } else {
+    float twist = uLifeAmplitude * sin(phase * 1.6 - p.y * 2.5);
+    p.xz = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * p.xz;
   }
   return p;
 }
 `;
+
+const spatialModes: Record<SpatialForm, number> = {
+  valve: 3, bell: 4, chain: 5, cage: 3, fin: 6, coil: 7, fan: 6, arms: 4, vessel: 4, walker: 3,
+};
 
 export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
   const articulated = g.family === "Helicozoa" || g.family === "Cephalid";
   const group = new THREE.Group(),
     variant = anatomyVariant(g, options.archetype),
     r = random(g.seed);
+  const lineage = spatialLineage(g.family);
   const time = { value: options.phase ?? 0 },
     hues = chromaticHues(g.hue),
     finish = random(options.materialSeed ?? g.materialSeed ?? g.seed);
@@ -222,9 +245,9 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
       Object.assign(shader.uniforms, {
         uLifeTime: time,
         uLifeRate: { value: g.motionRate ?? 0.65 + g.complexity },
-        uLifeAmplitude: { value: articulated ? 0 : Math.min(0.035, g.motionAmplitude ?? 0.025) },
+        uLifeAmplitude: { value: articulated ? 0 : Math.min(lineage ? .085 : .035, g.motionAmplitude ?? (lineage ? .065 : .025)) },
         uLifeMode: {
-          value: g.family === "Mycelia" || g.family === "Echinida" ? 2 : g.family === "Tentacularia" || g.family === "Amorphia" || g.family === "Cephalid" ? 1 : 0,
+          value: lineage ? spatialModes[lineage[1]] : g.family === "Mycelia" || g.family === "Echinida" ? 2 : g.family === "Tentacularia" || g.family === "Amorphia" || g.family === "Cephalid" ? 1 : 0,
         },
         uLifePhase: { value: g.phase },
       });
@@ -319,7 +342,22 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
   const appendages = Math.max(3, Math.min(28, Math.round(g.appendages)));
   const branching = g.branching ?? 0.25 + g.complexity * 0.6;
 
-  if (g.family === "Mycelia") {
+  if (lineage) {
+    growSpatialAnatomy(g, lineage, variant, { add, line, chamber, sheet: finSheet, tendril });
+    // Carry a recorded gesture through every surface so the joints stay attached.
+    if (g.spine?.length) {
+      for (const geometry of buckets.flat()) {
+        const points = geometry.getAttribute("position");
+        for (let i = 0; i < points.count; i++) {
+          const y = points.getY(i);
+          const t = THREE.MathUtils.clamp(.5 + y / (2.9 * g.elongation), 0, 1);
+          const offset = spine(t);
+          points.setXYZ(i, points.getX(i) + offset.x * .64, y, points.getZ(i) + offset.z * .64);
+        }
+        geometry.computeVertexNormals();
+      }
+    }
+  } else if (g.family === "Mycelia") {
     const nodes = colonize(g.seed, g.density, variant, branching);
     const branchPoint = (p: THREE.Vector3) => {
       const t = THREE.MathUtils.clamp((p.y + 0.9) / 2, 0, 1),
@@ -641,7 +679,7 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
   });
   if (limbs.children.length) group.add(limbs);
   group.userData.surfaceUniforms = time;
-  group.userData.archetype = anatomyNames[g.family][variant];
+  group.userData.archetype = familyAnatomyNames(g.family)[variant];
   group.userData.chambers = segments;
   group.userData.appendages = appendages;
   group.userData.motionRate = g.motionRate ?? 0.65 + g.complexity;

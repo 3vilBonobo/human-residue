@@ -1,5 +1,7 @@
 import { random } from "../engine/genome";
 import { speciesCatalog } from "../lab3d/species/catalog";
+import { spatialLineage, spatialMovement } from "../engine/lineages";
+import type { PublicStudyKind } from "../lab3d/species/catalog";
 import type { StudyGrowth, StudyKind } from "../lab3d/species/growth";
 
 type Lineage = {
@@ -221,8 +223,14 @@ const lineages: Record<StudyKind, Lineage> = {
   },
 };
 
-export function describeManifestation(kind: StudyKind, growth: StudyGrowth, anatomy: string) {
-  const { genus, epithets, observations } = lineages[kind];
+export function describeManifestation(kind: PublicStudyKind, growth: StudyGrowth, anatomy: string) {
+  const spatial = spatialLineage(kind);
+  if (spatial) {
+    const epithet = growth.compact ? "congesta" : growth.axis === "forked" ? "furcata" : growth.axis === "curved" ? "curvata" : "tenuis";
+    return { name: kind + " " + epithet, description: spatialMovement[spatial[2]], note: anatomy, classification: kind };
+  }
+  const original = kind as StudyKind;
+  const { genus, epithets, observations } = lineages[original];
   const axis = growth.axis === "straight" ? 0 : growth.axis === "curved" ? 1 : 2;
   const draw = random(growth.seed ^ 0x585dd379);
   const epithet = growth.compact ? epithets[3] : epithets[axis]!;
@@ -231,6 +239,6 @@ export function describeManifestation(kind: StudyKind, growth: StudyGrowth, anat
     name: `${genus} ${epithet}`,
     description: observations[observation]!,
     note: anatomy,
-    classification: speciesCatalog[kind].label,
+    classification: speciesCatalog[original].label,
   };
 }

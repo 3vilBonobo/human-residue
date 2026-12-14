@@ -1,4 +1,6 @@
 import type { Genome, Family } from "./genome";
+import { cellLineage } from "./lineages";
+import { cellExtent, paintCell } from "./cell-render";
 import { contactAt, type Contact } from "./anatomy-response";
 import { paintMatter, type Mote } from "./suspended-matter";
 import { drawDeepForm } from "./deep-forms";
@@ -13,6 +15,11 @@ export interface Bounds {
 }
 /** Conservative normalized envelope for every geometry path, including the animated tip excursion and stroke allowance. */
 export function organismBounds(g: Genome): Bounds {
+  const lineage = cellLineage(g.family);
+  if (lineage) {
+    const extent = cellExtent(g, lineage);
+    return { minX: -extent, minY: -extent, maxX: extent, maxY: extent };
+  }
   const body = 1.34,
     tentacle =
       g.family === "Tentacularia" ||
@@ -298,6 +305,13 @@ export function renderOrganism(
   ctx.fillStyle = shadow;
   ctx.fillRect(-1.5, -1.5, 3, 3);
   const contact = frame.contact;
+  const cell = cellLineage(g.family);
+  if (cell) {
+    paintCell(ctx, g, cell, phase, layers, contact);
+    ctx.restore();
+    if (frame.motes) paintMatter(ctx, frame.motes, frame.seconds ?? 0, true);
+    return;
+  }
   if (drawDeepForm({ ctx, g, t: phase * TAU, contact, colour: color })) {
     ctx.restore();
     if (frame.motes) paintMatter(ctx, frame.motes, frame.seconds ?? 0, true);

@@ -1,5 +1,6 @@
 import { alienRoster, type AlienKind } from "./alien-roster";
 import type { StudyKind } from "./growth";
+import { spatialFamilies, type SpatialFamily } from "../../engine/lineages";
 import type { StudyTarget } from "./study";
 
 const earlierSpecies = {
@@ -27,7 +28,20 @@ export { alienRoster, earlierSpecies };
 export const speciesCatalog = { ...earlierSpecies, ...alienRoster };
 export const speciesKinds = Object.keys(speciesCatalog) as StudyKind[];
 
-export function anatomyReadout(kind: StudyKind, canvas: HTMLCanvasElement) {
+export type PublicStudyKind = StudyKind | SpatialFamily;
+
+export const publicSpeciesKinds = [...speciesKinds, ...spatialFamilies];
+export const spatialRoster = Object.fromEntries(spatialFamilies.map(family => [family, {
+  label: family,
+  load: async () => {
+    const { mountSpatialFamily } = await import("./spatial-study");
+    return (target: StudyTarget) => mountSpatialFamily(target, family);
+  },
+}])) as Record<SpatialFamily, (typeof speciesCatalog)[StudyKind]>;
+
+export const publicSpeciesCatalog = { ...speciesCatalog, ...spatialRoster };
+
+export function anatomyReadout(kind: PublicStudyKind, canvas: HTMLCanvasElement) {
   const { readout, arms, sails, lobes, combPlates, anatomy, members } = canvas.dataset;
   if (readout) return readout;
   if (kind === "deepwater") return `${arms} arms · ${sails} ${sails === "1" ? "sail" : "sails"}`;
@@ -35,5 +49,5 @@ export function anatomyReadout(kind: StudyKind, canvas: HTMLCanvasElement) {
   if (kind === "siphonophore" || kind === "anomalia") {
     return `${anatomy} · ${members} ${kind === "anomalia" ? "lobes" : "bells"}`;
   }
-  return speciesCatalog[kind].label;
+  return publicSpeciesCatalog[kind].label;
 }

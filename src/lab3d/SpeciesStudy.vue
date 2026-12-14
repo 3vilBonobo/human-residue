@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import type { Trace } from "../engine/traces";
-import { growthFromTrace, type StudyKind } from "./species/growth";
+import { growthFromTrace } from "./species/growth";
 import type { StudyView } from "./species/study";
-import { alienRoster, anatomyReadout, earlierSpecies, speciesCatalog } from "./species/catalog";
+import { alienRoster, anatomyReadout, earlierSpecies, publicSpeciesCatalog, spatialRoster, type PublicStudyKind } from "./species/catalog";
 
 const props = defineProps<{ trace: Trace; seed: number; animation: boolean }>();
-const kind = ref<StudyKind>("inverted-ribs");
-const speciesLabel = computed(() => speciesCatalog[kind.value].label);
+const kind = ref<PublicStudyKind>("inverted-ribs");
+const speciesLabel = computed(() => publicSpeciesCatalog[kind.value].label);
 const canvas = ref<HTMLCanvasElement>();
 const revision = ref(0);
 const backend = ref("Preparing specimen…");
@@ -24,7 +24,7 @@ watch([kind, growth], ([next, plan], prior, onCleanup) => {
     view = undefined;
     revision.value++;
     try {
-      const mount = await speciesCatalog[next].load();
+      const mount = await publicSpeciesCatalog[next].load();
       await nextTick();
       if (stale || !canvas.value) return;
       const target = canvas.value;
@@ -66,6 +66,9 @@ onUnmounted(() => view?.dispose());
         <select v-model="kind">
           <optgroup label="Alien and extinct studies">
             <option v-for="(entry, key) in alienRoster" :key="key" :value="key">{{ entry.label }}</option>
+          </optgroup>
+          <optgroup label="New procedural families">
+            <option v-for="(entry, key) in spatialRoster" :key="key" :value="key">{{ entry.label }}</option>
           </optgroup>
           <optgroup label="Earlier studies">
             <option v-for="(entry, key) in earlierSpecies" :key="key" :value="key">{{ entry.label }}</option>

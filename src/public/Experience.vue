@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { describeSpecimen } from "./specimen";
-import { genomeFromTrace, measureGesture, type Trace } from "../engine/traces";
+import { anatomyKey, chooseNovelGenome, genomeFromTrace, measureGesture, type Trace } from "../engine/traces";
 import { illustrationContact, renderOrganism } from "../engine/render";
 import { contactEnvelope } from "../engine/anatomy-response";
 import { suspendedMatter } from "../engine/suspended-matter";
 import SensoryInstinct from "./SensoryInstinct.vue";
 import { openMicrophone, microphoneMessage, watchMicrophone } from "./microphone";
 import type { Genome } from "../engine/genome";
-import { anatomyReadout, speciesCatalog } from "../lab3d/species/catalog";
+import { cellLineage } from "../engine/lineages";
+import { anatomyReadout, publicSpeciesCatalog } from "../lab3d/species/catalog";
 import type { StudyView } from "../lab3d/species/study";
 import type { StudyKind } from "../lab3d/species/growth";
-import { chooseManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
+import { chooseManifestation, choosePublicManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
 import { describeManifestation } from "./field-guide";
 import { recordSpecimen, videoExportAvailable } from "./animated-export";
 import { collectResonance, soundFloor } from "./resonance-profile";
@@ -101,6 +102,7 @@ function releaseViewer() {
 }
 watch(canvas, element => { if (!element) releaseViewer(); }, { flush: "post" });
 const recentIllustrations: StudyKind[] = [];
+const recentCellAnatomies: string[] = [];
 async function showPreservation() {
   preservation.value = true;
   await nextTick();
@@ -294,13 +296,13 @@ async function makeGenome() {
   error.value = "";
   preservation.value = false;
   const entropy = crypto.getRandomValues(new Uint32Array(1))[0]!;
-  const g = genomeFromTrace(trace.value, entropy);
-  const form = chooseManifestation(trace.value, entropy, dimension.value === "3d" ? recentSpecies : recentIllustrations);
-  const selection = dimension.value === "3d" ? form : undefined;
-  if (!selection) {
-    g.family = illustrationPlan(form.kind);
-    g.width *= .79 + form.growth.width * .42;
-    g.morphology = form.growth.axis === "straight" ? 0 : form.growth.axis === "curved" ? 1 : 2;
+  const selection = dimension.value === "3d" ? choosePublicManifestation(trace.value, entropy, recentSpecies) : undefined;
+  const illustration = selection ? undefined : chooseManifestation(trace.value, entropy, recentIllustrations);
+  const g = selection ? genomeFromTrace(trace.value, entropy) : chooseNovelGenome(trace.value, entropy, recentCellAnatomies, "2d");
+  if (illustration) {
+    if (!cellLineage(g.family)) g.family = illustrationPlan(illustration.kind);
+    g.width *= .79 + illustration.growth.width * .42;
+    g.morphology = illustration.growth.axis === "straight" ? 0 : illustration.growth.axis === "curved" ? 1 : 2;
   }
   revealedSpecimen.value = undefined;
   active.value = g;
@@ -312,7 +314,7 @@ async function makeGenome() {
   if (request !== generationRequest) return;
   try {
     if (selection) {
-      const mount = await speciesCatalog[selection.kind].load();
+      const mount = await publicSpeciesCatalog[selection.kind].load();
       if (request !== generationRequest) return;
       const forced = new URLSearchParams(location.search).has("fallback");
       const start = (forceWebGL: boolean) => new Promise<boolean>(resolve => {
@@ -375,9 +377,13 @@ async function makeGenome() {
   stageReady.value = true;
   stage.value = 4;
   if (selection) rememberManifestation(recentSpecies, selection.kind);
-  else {
-    recentIllustrations.push(form.kind);
-    if (recentIllustrations.length > 4) recentIllustrations.shift();
+  else if (illustration) {
+    recentCellAnatomies.push(anatomyKey(g));
+    if (recentCellAnatomies.length > 4) recentCellAnatomies.shift();
+    if (!cellLineage(g.family)) {
+      recentIllustrations.push(illustration.kind);
+      if (recentIllustrations.length > 4) recentIllustrations.shift();
+    }
   }
 }
 let lifeTime = 0;
