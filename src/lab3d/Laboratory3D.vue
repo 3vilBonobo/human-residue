@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { createGenome, families, materials, type Family, type Material } from "../engine/genome";
+import { createGenome, families3d, materials, type Family, type Material } from "../engine/genome";
 import { SpecimenRenderer, type LightingMode, type SpecimenConfiguration } from "../public/renderer";
 import { genomeFromTrace } from "../engine/traces";
 import type { Genome } from "../engine/genome";
-import { anatomyNames, anatomyVariant } from "../engine/morphology";
+import { familyAnatomyNames, anatomyVariant } from "../engine/morphology";
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const geometrySeed = ref(41023),
@@ -79,7 +79,7 @@ const genome = computed(() => {
           thought: inputThought.value,
           instinct: [
             inputBreadth.value,
-            families.indexOf(family.value) / 6,
+            families3d.findIndex((entry) => entry === family.value) / families3d.length,
             materials.indexOf(material.value) / 5,
             inputDensity.value,
             0,
@@ -95,7 +95,7 @@ const genome = computed(() => {
 });
 const anatomy = computed(
   () =>
-    anatomyNames[genome.value.family][anatomyVariant(genome.value, tracePreview.value ? undefined : archetype.value)],
+    familyAnatomyNames(genome.value.family)[anatomyVariant(genome.value, tracePreview.value ? undefined : archetype.value)],
 );
 const configuration = computed<SpecimenConfiguration>(() => ({
   geometrySeed: geometrySeed.value,
@@ -217,12 +217,12 @@ onUnmounted(() => engine?.dispose());
     <section class="controls" @input="importedGenome = null" @change="importedGenome = null">
       <label
         >FAMILY<select v-model="family">
-          <option v-for="f in families" :key="f">{{ f }}</option>
+          <option v-for="f in families3d" :key="f">{{ f }}</option>
         </select></label
       >
       <label
         >ARCHETYPE<select v-model.number="archetype" :disabled="tracePreview">
-          <option v-for="(name, i) in anatomyNames[family]" :key="name" :value="i">{{ name }}</option>
+          <option v-for="(name, i) in familyAnatomyNames(family)" :key="name" :value="i">{{ name }}</option>
         </select></label
       >
       <label

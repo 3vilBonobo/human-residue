@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { genomeFromTrace, measureGesture, chooseNovelGenome, anatomyKey, type Trace } from './traces'
+import { families, families2d, families3d } from './genome'
 
 const base: Trace = { gesture:[.3,.2,.3,0], resonance:[.2,.3,.2], thought:'A trace remains.', instinct:[.5,.5,.5,.5,0] }
 describe('participant influence', () => {
@@ -35,8 +36,16 @@ describe('participant influence', () => {
       for(const impression of [0,.25,.5,.75])expect(genomeFromTrace({...base,instinct:[.5,impression,.5,.5,0]},entropy).family).toBe(lineage)
     }
     const generated=new Set(Array.from({length:60},(_,entropy)=>genomeFromTrace(base,entropy).family))
-    expect(generated.size).toBe(6)
+    expect(generated.size).toBe(families.length)
   })
+  it.each([["2d", families2d, 52], ["3d", families3d, 42]] as const)(
+    'can manifest every family in %s without drawing from the other dimension', (dimension, pool, count) => {
+      const generated = new Set(Array.from({ length: 2048 }, (_, entropy) =>
+        chooseNovelGenome(base, entropy, [], dimension).family));
+      expect(pool).toHaveLength(count);
+      expect(generated).toEqual(new Set(pool));
+    },
+  );
   it('keeps gesture features stable under pointer event resampling', () => {
     const points=(n:number)=>Array.from({length:n},(_,i)=>({x:i/(n-1),y:.5,t:i/(n-1)*2000}))
     const a=measureGesture(points(12)), b=measureGesture(points(300))

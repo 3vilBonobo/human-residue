@@ -20,11 +20,11 @@ Human Residue is a participatory computational artwork exploring identity, embod
 
 ## Anatomy and lineage
 
-The six families are Radiolaria, Amorphia, Tentacularia, Mycelia, Colonialia and Anomalia. Species names and descriptions are fictional; descriptions follow the rendered family, surface, colour and movement. They do not infer psychological characteristics.
+The twelve shared families are Radiolaria, Amorphia, Tentacularia, Mycelia, Colonialia, Anomalia, Carapacea, Siphonophora, Helicozoa, Echinida, Vermis and Cephalid. Species names and descriptions are fictional; descriptions follow the rendered family, surface, colour and movement. They do not infer psychological characteristics.
 
-Both paths use the same synthetic genome from the participant's traces, then render it with distinct 2D and 3D engines. This is an artistic translation, rather than a scientific interpretation of the participant.
+Both paths translate the same participant traces into a synthetic genome and draw family identities from separate pools. The 2D path offers 52 families, including 40 protozoa-inspired additions with cilia, flagella, contractile stalks, creeping lobes and other forms of movement. The 3D path offers 42 families, including 30 additions with articulated limbs, open valves, suspended chambers, folded fins and other body plans. This is an artistic translation, rather than a scientific interpretation of the participant.
 
-The active 3D factory is `src/public/living.ts`, shared by the public experience and 3D laboratory. It uses space colonization for vascular networks, repeated chamber-and-conduit growth rules, tapered sweeps, open pleated membranes and ribbed cages. Traveling phase waves deform connected tissues coherently. This edition has six lineages with three body plans each, plus continuous input and seed variation; it does not yet contain 100 distinct species or physical locomotion simulation.
+The active 3D factory is `src/public/living.ts`, shared by the public experience and 3D laboratory. It uses space colonization for vascular networks, repeated chamber-and-conduit growth rules, tapered sweeps, open pleated membranes, plates, radial arms and ribbed cages. The public 3D viewer pairs anatomy-specific resting motion with short touch responses such as withdrawal, sealing, contraction and filament strikes. Seed and trace variation change proportions, surfaces and motion within each family.
 
 For visual review during development, open `/qa/living-review.html` for 24 specimens and `/qa/input-influence.html` for seven controlled input/motion comparisons. These QA pages are separate from the public build.
 
@@ -42,7 +42,7 @@ npm test
 npm run build
 ```
 
-The default entry point is `index.html` / `src/public/Experience.vue`. `src/public/specimen.ts` provides the public specimen descriptions. `src/engine/genome.ts` defines the shared genome and six lineages. `src/engine/render.ts` supports the separate 2D morphology laboratory.
+The default entry point is `index.html` / `src/public/Experience.vue`. `src/public/specimen.ts` provides the public specimen descriptions. `src/engine/genome.ts` defines the shared genome and exposes the family pools from `src/engine/lineages.ts`. `src/engine/render.ts` renders the public 2D path and the separate morphology laboratory.
 
 The standalone laboratories remain separate development entries: `vite build --mode laboratory` produces `dist-lab`; `vite build --mode 3d-lab` produces `dist-3d-lab`. The default build contains both public result paths in `dist`.
 

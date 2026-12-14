@@ -1,4 +1,6 @@
 import type { Genome, Family } from "./genome";
+import { cellLineage } from "./lineages";
+import { cellExtent, paintCell } from "./cell-render";
 const TAU = Math.PI * 2;
 export type Layers = { membrane: boolean; anatomy: boolean; surface: boolean; filaments: boolean };
 export const allLayers: Layers = { membrane: true, anatomy: true, surface: true, filaments: true };
@@ -10,6 +12,11 @@ export interface Bounds {
 }
 /** Conservative normalized envelope for every geometry path, including the animated tip excursion and stroke allowance. */
 export function organismBounds(g: Genome): Bounds {
+  const lineage = cellLineage(g.family);
+  if (lineage) {
+    const extent = cellExtent(g, lineage);
+    return { minX: -extent, minY: -extent, maxX: extent, maxY: extent };
+  }
   const body = 1.34,
     tentacle =
       g.family === "Tentacularia" ||
@@ -260,6 +267,12 @@ export function renderOrganism(
     cy = height / 2 - (b.minY + b.maxY) * 0.5 * s;
   ctx.translate(cx, cy);
   ctx.scale(s, s);
+  const lineage = cellLineage(g.family);
+  if (lineage) {
+    paintCell(ctx, g, lineage, phase, layers);
+    ctx.restore();
+    return;
+  }
   const shadow = ctx.createRadialGradient(0, 0.08, 0.05, 0, 0, 1.2);
   shadow.addColorStop(0, color(24, 0.16));
   shadow.addColorStop(1, color(12, 0));

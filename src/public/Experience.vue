@@ -9,6 +9,7 @@ import SensoryInstinct from "./SensoryInstinct.vue";
 import { openMicrophone, microphoneMessage } from "./microphone";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Genome } from "../engine/genome";
+import { CreatureBehaviour } from "./behavior";
 
 const trace = ref<Trace>({
   gesture: [0.55, 0.5, 0.48],
@@ -60,7 +61,8 @@ let renderer: THREE.WebGLRenderer | undefined,
   resize: ResizeObserver | undefined,
   analyser: AnalyserNode | undefined,
   clock = new THREE.Clock(),
-  genome: Genome | undefined;
+  genome: Genome | undefined,
+  creatureBehaviour: CreatureBehaviour | undefined;
 let micRequest = 0,
   generationRequest = 0;
 let micSession: ReturnType<typeof openMicrophone> | undefined;
@@ -256,7 +258,7 @@ async function makeGenome() {
   const request = ++generationRequest;
   error.value = "";
   preservation.value = false;
-  const g = chooseNovelGenome(trace.value, crypto.getRandomValues(new Uint32Array(1))[0]!, recentAnatomies);
+  const g = chooseNovelGenome(trace.value, crypto.getRandomValues(new Uint32Array(1))[0]!, recentAnatomies, dimension.value ?? undefined);
   active.value = g;
   genesis.value = true;
   stage.value = 5;
@@ -335,7 +337,9 @@ function build() {
     scene.add(root);
     lifeTime = 0;
     const g = genome;
-    root.add(createPublicSpecimen(g, { materialSeed: g.materialSeed ?? g.seed ^ 0x8da6b343 }));
+    const organism = createPublicSpecimen(g, { materialSeed: g.materialSeed ?? g.seed ^ 0x8da6b343 });
+    root.add(organism);
+    creatureBehaviour = new CreatureBehaviour(organism, g);
     root.traverse((o) => {
       if (o.userData.pulse) o.userData.baseScale = o.scale.clone();
     });
@@ -394,20 +398,18 @@ function animate() {
   if (!renderer) return;
   if (root && !paused.value && !reduced) {
     lifeTime += dt;
-    root.scale
-      .copy(root.userData.baseScale ?? new THREE.Vector3(1, 1, 1))
-      .multiplyScalar(1 + 0.009 * Math.sin(clock.elapsedTime));
     root.traverse((o) => {
       if (o.userData.surfaceUniforms) o.userData.surfaceUniforms.value = lifeTime;
       if (o.userData.pulse) {
         if (!o.userData.baseScale) o.userData.baseScale = o.scale.clone();
         o.scale
           .copy(o.userData.baseScale)
-          .multiplyScalar(1 + 0.035 * Math.sin(clock.elapsedTime * 1.2 + o.userData.phase));
+          .multiplyScalar(1 + 0.035 * Math.sin(lifeTime * 1.2 + o.userData.phase));
       }
     });
+    creatureBehaviour?.update(dt, stageReady.value);
   }
-  if (controls) controls.autoRotate = !paused.value && !reduced;
+  if (controls) controls.autoRotate = !paused.value && !reduced && !creatureBehaviour?.reacting;
   controls?.update();
   renderer.render(scene, camera);
 }
@@ -451,6 +453,7 @@ function restart() {
     root.clear();
   }
   active.value = null;
+  creatureBehaviour = undefined;
   dimension.value = null;
   stage.value = -1;
   trace.value = {
@@ -598,6 +601,19 @@ function onVisibilityChange() {
   if (micSession) {
     stopMic();
     micState.value = "Microphone stopped while away. Tap Enable microphone to reconnect, or choose a resonance below.";
+  }
+}
+function beginSpecimenInteraction(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || !canvas.value) return;
+  const bounds = canvas.value.getBoundingClientRect();
+  promptSpecimen(
+    (event.clientX - bounds.left) / bounds.width * 2 - 1,
+    1 - (event.clientY - bounds.top) / bounds.height * 2,
+  );
+}
+function promptSpecimen(x = 0, y = 0) {
+  if (stageReady.value && !paused.value && !reduced) {
+    creatureBehaviour?.disturb(new THREE.Vector2(x, y));
   }
 }
 function redrawGesture() {
@@ -886,27 +902,32 @@ onUnmounted(() => {
       </div>
       <div class="specimen-grid">
         <div class="viewer" :class="{ 'viewer-expanded': expandedViewer }">
-          <canvas v-if="dimension === '2d'" ref="canvas2d" aria-label="Two dimensional procedural specimen"></canvas>
-          <canvas
-            v-else
-            ref="canvas"
-            aria-label="Three dimensional specimen; drag to rotate or use the view buttons"></canvas
-          ><span class="view-note">{{
-            stageReady
-              ? dimension === "2d"
-                ? "TWO-DIMENSIONAL SPECIMEN"
-                : "DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
-              : "RESOLVING ANATOMY"
-          }}</span>
-          <div v-if="!stageReady" class="genesis" role="status">
-            <div class="genesis-prism" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-            <p>{{ error ? "Generation interrupted." : genesisLine }}</p>
+          <div class="viewer-stage">
+            <canvas v-if="dimension === '2d'" ref="canvas2d" aria-label="Two dimensional procedural specimen"></canvas>
+            <canvas
+              v-else
+              ref="canvas"
+              class="interactive-canvas"
+              @pointerdown="beginSpecimenInteraction"
+              aria-label="Three dimensional specimen; drag to rotate or use the view buttons"></canvas>
+            <span class="view-note">{{
+              stageReady
+                ? dimension === "2d"
+                  ? "TWO-DIMENSIONAL SPECIMEN"
+                  : "TOUCH THE SPECIMEN · DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM"
+                : "RESOLVING ANATOMY"
+            }}</span>
+            <div v-if="!stageReady" class="genesis" role="status">
+              <div class="genesis-prism" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <p>{{ error ? "Generation interrupted." : genesisLine }}</p>
+            </div>
           </div>
-          <div v-if="stageReady" class="view-tools">
-            <button @click="paused = !paused">{{ paused ? "Resume" : "Pause" }}</button
+          <div v-if="stageReady" class="view-tools" role="group" aria-label="Specimen controls">
+            <button :disabled="reduced" @click="paused = !paused">{{ paused ? "Resume" : "Pause" }}</button
             ><button v-if="dimension === '3d'" @click="root.rotation.y += 0.3">Rotate left</button
             ><button v-if="dimension === '3d'" @click="root.rotation.y -= 0.3">Rotate right</button
             ><button v-if="dimension === '3d'" @click="controls.reset()">Reset view</button
+            ><button v-if="dimension === '3d'" :disabled="paused || reduced" @click="promptSpecimen()">Prompt reaction</button
             ><button :aria-pressed="expandedViewer || nativeFullscreen" @click="toggleFullscreen()">
               {{ expandedViewer || nativeFullscreen ? "Exit fullscreen" : "Fullscreen" }}
             </button>

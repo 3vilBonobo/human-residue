@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { random, type Genome } from "../engine/genome";
-import { anatomyNames, anatomyVariant } from "../engine/morphology";
+import { familyAnatomyNames, anatomyVariant } from "../engine/morphology";
+import { spatialLineage, type SpatialForm } from "../engine/lineages";
+import { growSpatialAnatomy } from "./spatial-anatomy";
 import { chromaticHues } from "./specimen";
 import type { RenderOptions } from "./implicit";
 
@@ -157,29 +159,44 @@ uniform float uLifeMode;
 uniform float uLifePhase;
 vec3 lifeDeform(vec3 p) {
   float phase = uLifeTime * uLifeRate + uLifePhase;
-  float wave = sin(phase * 2.0 - p.y * 4.2);
-  float envelope = smoothstep(-1.3, 1.2, p.y);
+  // Resting life is restrained tissue pressure, not lateral optical wobble.
   if (uLifeMode < 0.5) {
-    float pulse = 1.0 + uLifeAmplitude * sin(phase * 1.4 - p.y * 3.5);
+    float pulse = 1.0 + uLifeAmplitude * 0.24 * sin(phase * 1.4 - p.y * 3.5);
     p.xz *= pulse;
-    p.x += uLifeAmplitude * 0.5 * wave;
   } else if (uLifeMode < 1.5) {
-    float distal = 1.0 - smoothstep(-1.5, 0.5, p.y);
-    p.x += uLifeAmplitude * (0.25 + distal) * wave;
-    p.z += uLifeAmplitude * distal * cos(phase * 1.7 - p.y * 4.2);
-    p.xz *= 1.0 + uLifeAmplitude * 0.6 * sin(phase * 1.4 - p.y * 2.0);
+    p.xz *= 1.0 + uLifeAmplitude * 0.18 * sin(phase * 1.4 - p.y * 2.0);
+  } else if (uLifeMode < 2.5) {
+    p.xz *= 1.0 + uLifeAmplitude * 0.12 * sin(phase * 1.1 + p.y * 1.5);
+  } else if (uLifeMode < 3.5) {
+    p.xz *= 1.0 + uLifeAmplitude * 0.21 * sin(phase * 1.25 - p.y * 3.0);
+  } else if (uLifeMode < 4.5) {
+    float pulse = sin(phase * 2.0 - p.y * 3.8);
+    p.xz *= 1.0 + uLifeAmplitude * pulse;
+    p.y *= 1.0 - uLifeAmplitude * pulse * 0.54;
+  } else if (uLifeMode < 5.5) {
+    float wave = sin(phase * 2.5 - p.y * 6.2);
+    p.y += uLifeAmplitude * wave * 0.69;
+    p.xz *= 1.0 + uLifeAmplitude * wave * 0.62;
+  } else if (uLifeMode < 6.5) {
+    float distal = min(1.0, length(p.xz));
+    p.z += uLifeAmplitude * distal * sin(phase * 2.6 - p.y * 4.5) * 1.4;
   } else {
-    p.x += uLifeAmplitude * envelope * sin(phase + p.y * 2.0);
-    p.z += uLifeAmplitude * envelope * cos(phase * 0.7 + p.x * 2.0);
+    float twist = uLifeAmplitude * sin(phase * 1.6 - p.y * 2.5);
+    p.xz = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * p.xz;
   }
   return p;
 }
 `;
 
+const spatialModes: Record<SpatialForm, number> = {
+  valve: 3, bell: 4, chain: 5, cage: 3, fin: 6, coil: 7, fan: 6, arms: 4, vessel: 4, walker: 3,
+};
+
 export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
   const group = new THREE.Group(),
     variant = anatomyVariant(g, options.archetype),
     r = random(g.seed);
+  const lineage = spatialLineage(g.family);
   const time = { value: options.phase ?? 0 },
     hues = chromaticHues(g.hue),
     finish = random(options.materialSeed ?? g.materialSeed ?? g.seed);
@@ -225,9 +242,9 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
       Object.assign(shader.uniforms, {
         uLifeTime: time,
         uLifeRate: { value: g.motionRate ?? 0.65 + g.complexity },
-        uLifeAmplitude: { value: g.motionAmplitude ?? 0.045 },
+        uLifeAmplitude: { value: Math.min(lineage ? 0.085 : 0.035, g.motionAmplitude ?? (lineage ? 0.065 : 0.025)) },
         uLifeMode: {
-          value: g.family === "Mycelia" ? 2 : g.family === "Tentacularia" || g.family === "Amorphia" ? 1 : 0,
+          value: lineage ? spatialModes[lineage[1]] : g.family === "Mycelia" || g.family === "Echinida" ? 2 : g.family === "Tentacularia" || g.family === "Amorphia" || g.family === "Cephalid" ? 1 : 0,
         },
         uLifePhase: { value: g.phase },
       });
@@ -315,7 +332,22 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
   const appendages = Math.max(3, Math.min(28, Math.round(g.appendages)));
   const branching = g.branching ?? 0.25 + g.complexity * 0.6;
 
-  if (g.family === "Mycelia") {
+  if (lineage) {
+    growSpatialAnatomy(g, lineage, variant, { add, line, chamber, sheet: finSheet, tendril });
+    // Carry a recorded gesture through every surface so the joints stay attached.
+    if (g.spine?.length) {
+      for (const geometry of buckets.flat()) {
+        const points = geometry.getAttribute("position");
+        for (let i = 0; i < points.count; i++) {
+          const y = points.getY(i);
+          const t = THREE.MathUtils.clamp(.5 + y / (2.9 * g.elongation), 0, 1);
+          const offset = spine(t);
+          points.setXYZ(i, points.getX(i) + offset.x * .64, y, points.getZ(i) + offset.z * .64);
+        }
+        geometry.computeVertexNormals();
+      }
+    }
+  } else if (g.family === "Mycelia") {
     const nodes = colonize(g.seed, g.density, variant, branching);
     const branchPoint = (p: THREE.Vector3) => {
       const t = THREE.MathUtils.clamp((p.y + 0.9) / 2, 0, 1),
@@ -470,6 +502,75 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
         g.asymmetry * Math.sin(i * 2.399) * 0.5,
         2,
       );
+  } else if (g.family === "Carapacea") {
+    // Arthropod-like segmentation: overlapping plates and deliberately paired walking limbs.
+    line(axis, 0.028, 1, 0.2, 0.25);
+    for (let i = 0; i < segments; i++) {
+      const t = (i + 0.5) / segments,
+        center = spine(t),
+        plate = 0.13 + g.width * 0.12 + Math.sin(t * Math.PI) * 0.08;
+      chamber(center, plate, Math.max(0.1, g.elongation * 1.35 / segments), Math.PI / 2, i % 3 === 0 ? 2 : 0);
+      if (i % (variant === 2 ? 1 : 2) === 0)
+        for (const side of [-1, 1]) {
+          const hip = center.clone().add(v(side * plate * 0.7, -0.015, 0));
+          const knee = hip.clone().add(v(side * (0.17 + g.width * 0.12), -0.1, 0.05 * Math.sin(i * 2.3)));
+          const foot = knee.clone().add(v(side * (0.08 + g.density * 0.16), -0.16, -0.05));
+          line([hip, knee, foot], 0.012, 1, 0.5, 0.14);
+        }
+    }
+    for (const side of [-1, 1]) tendril(spine(1), side * 0.42, 0.3 + g.complexity * 0.24, 0.008, 3);
+  } else if (g.family === "Siphonophora") {
+    // A float-led colony: the buoyant crown and its dependent zooids are separate organs.
+    const floatCenter = spine(0.82);
+    chamber(floatCenter, 0.27 + g.width * 0.16, 0.45 + g.elongation * 0.2, 0, 0);
+    for (let i = 0; i < Math.max(3, Math.round(segments * 0.55)); i++) {
+      const t = i / Math.max(1, segments - 1), center = spine(0.18 + t * 0.58);
+      chamber(center, 0.07 + (i % 3) * 0.018, 0.16 + g.width * 0.1, (i % 2 ? 1 : -1) * 0.48, i % 3 === 0 ? 2 : 0);
+      tendril(center, i * 2.399, 0.3 + g.elongation * 0.45 + (i % 2) * 0.2, 0.007, 3);
+    }
+    line([floatCenter, spine(0.15)], 0.024, 1, 0.25);
+  } else if (g.family === "Helicozoa") {
+    // A shell coil provides a solid silhouette; a soft foot and two sensory stalks make it legible as an animal.
+    const coil = Array.from({ length: 110 }, (_, i) => {
+      const t = i / 109, a = t * TAU * (2.1 + variant * 0.55 + segments * 0.03), radius = 0.08 + t * (0.28 + g.width * 0.16);
+      return spine(0.46).add(v(Math.cos(a) * radius, (t - 0.5) * 0.22, Math.sin(a) * radius));
+    });
+    line(coil, 0.032 + g.density * 0.014, 0, 0.12, 0.25);
+    const foot = [spine(0.16), spine(0.45).add(v(0, -0.12, 0)), spine(0.88).add(v(0, -0.08, 0))];
+    line(foot, 0.055, 0, 0.25);
+    for (const side of [-1, 1]) tendril(spine(0.92), side * 0.5, 0.3 + g.complexity * 0.2, 0.009, 3);
+  } else if (g.family === "Echinida") {
+    // Radial arms have joints and a central feeding disc, not a generic sphere-and-tentacle cluster.
+    const center = spine(0.52), arms = 4 + Math.min(4, Math.floor(segments / 5)) + (variant === 1 ? 1 : 0);
+    chamber(center, 0.16 + g.width * 0.1, 0.18, 0, 2);
+    for (let i = 0; i < arms; i++) {
+      const a = (i / arms) * TAU + g.phase;
+      const joint = center.clone().add(v(Math.cos(a) * 0.32, Math.sin(a * 2) * 0.06, Math.sin(a) * 0.32));
+      const tip = center.clone().add(v(Math.cos(a) * (0.62 + g.width * 0.28), Math.cos(a * 3) * 0.1, Math.sin(a) * (0.62 + g.width * 0.28)));
+      line([center, joint, tip], 0.038, 0, 0.18, 0.15);
+      for (let k = 0; k < 3; k++) tendril(joint, a + (k - 1) * 0.35, 0.12 + g.density * 0.12, 0.005, 3);
+    }
+  } else if (g.family === "Vermis") {
+    // Annulated body rings, parapodia, and a leading sensory crown create a crawling, burrowing anatomy.
+    for (let i = 0; i < segments; i++) {
+      const t = (i + 0.5) / segments, center = spine(t), radius = 0.08 + g.width * 0.08;
+      chamber(center, radius, Math.max(0.1, g.elongation * 1.8 / segments), Math.sin(t * TAU) * 0.18, i % 4 === 0 ? 2 : 0);
+      if (i % 2 === 0) for (const side of [-1, 1]) tendril(center, side * Math.PI * 0.5, 0.12 + g.density * 0.17, 0.006, 3);
+    }
+    line(axis, 0.025, 1, 0.3, 0.2);
+    for (let i = 0; i < 4; i++) tendril(spine(1), i * TAU / 4, 0.25 + g.complexity * 0.15, 0.007, 3);
+  } else if (g.family === "Cephalid") {
+    // A differentiated mantle, lateral fins and an arm crown intentionally break the previous jellyfish silhouette.
+    const head = spine(0.76), mantleRadius = 0.24 + g.width * 0.18;
+    chamber(head, mantleRadius, 0.52 + g.elongation * 0.22, 0, 0);
+    for (const side of [-1, 1]) {
+      const fin = (t: number, u: number) => head.clone().add(v(side * u * (0.16 + mantleRadius * 0.85) * Math.sin(t * Math.PI), (t - 0.5) * 0.44, 0.08 * Math.sin(t * Math.PI) * u));
+      add(finSheet(fin), 0);
+      line(Array.from({ length: 30 }, (_, i) => fin(i / 29, 1)), 0.008, 1, 0.2);
+    }
+    const arms = Math.max(appendages, Math.round(segments * 0.7));
+    for (let i = 0; i < arms; i++) tendril(spine(0.34), (i / arms) * TAU, 0.4 + g.elongation * 0.4 + r() * 0.25, 0.011, 3);
+    line([head, spine(0.35)], 0.026, 1, 0.3);
   } else {
     // A developmental grammar: repeat chamber -> conduit -> paired feeding organ.
     // Its count, attachment angle and axis vary independently, rather than fusing spheres.
@@ -530,12 +631,13 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
     geometries.forEach((geo) => geo.dispose());
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, materials[role]);
+    mesh.userData.anatomicalRole = role;
     // Shader deformation extends outside the static bound by less than .25 units.
     geometry.boundingSphere!.radius += 0.3;
     group.add(mesh);
   });
   group.userData.surfaceUniforms = time;
-  group.userData.archetype = anatomyNames[g.family][variant];
+  group.userData.archetype = familyAnatomyNames(g.family)[variant];
   group.userData.chambers = segments;
   group.userData.appendages = appendages;
   group.userData.motionRate = g.motionRate ?? 0.65 + g.complexity;
