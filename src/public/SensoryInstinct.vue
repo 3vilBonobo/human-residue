@@ -485,6 +485,7 @@ onUnmounted(() => {
 }
 .sensory-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
   padding-top: 18px;
@@ -553,7 +554,8 @@ onUnmounted(() => {
     margin-bottom: 20px;
   }
   .sensory-actions .primary {
-    max-width: 72%;
+    margin-left: auto;
+    max-width: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
