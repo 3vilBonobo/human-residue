@@ -35,11 +35,17 @@ export class CreatureBehaviour {
   private contact = 0;
   private performed = 0;
   private untilNextMovement = 0.9;
+  private readonly limbs: THREE.Mesh[] = [];
+  private readonly ray = new THREE.Raycaster();
+  private activeLimb?: THREE.Mesh;
+  private bendOrigin = 0;
+  private bendAge = 0;
 
   get reacting() { return this.responseSignal > 0.01 || Math.abs(this.responseVelocity) > 0.01; }
 
   constructor(private readonly organism: THREE.Group, private readonly genome: Genome) {
     organism.traverse((object) => {
+      if (object instanceof THREE.Mesh && typeof object.userData.bend === "function") this.limbs.push(object);
       this.rest.set(object, {
         position: object.position.clone(),
         rotation: object.rotation.clone(),
@@ -48,11 +54,33 @@ export class CreatureBehaviour {
     });
   }
 
-  disturb(point: THREE.Vector2) {
+  disturb(point: THREE.Vector2, camera?: THREE.Camera) {
+    if (camera && this.limbs.length) {
+      this.organism.updateWorldMatrix(true, true);
+      this.ray.setFromCamera(point, camera);
+      const hit = this.ray.intersectObjects(this.limbs, false)[0];
+      if (!(hit?.object instanceof THREE.Mesh)) return;
+      this.bendLimb(hit.object, hit.uv?.x ?? 0, 10.5);
+      return;
+    }
     this.startResponse(this.contact++, point.x, -point.y * 0.4, 8.5);
   }
 
+  private bendLimb(limb: THREE.Mesh, origin: number, velocity: number) {
+    this.activeLimb?.userData.bend(0, 0, 0);
+    this.activeLimb = limb;
+    this.bendOrigin = origin;
+    this.bendAge = 0;
+    this.responseSignal = 0;
+    this.responseVelocity = velocity;
+  }
+
   private startResponse(index: number, x: number, y: number, velocity: number) {
+    const limb = this.limbs[index % this.limbs.length];
+    if (limb) {
+      this.bendLimb(limb, 0.4, velocity);
+      return;
+    }
     const lineage = spatialLineage(this.genome.family);
     const variants = responses[this.genome.family as SharedFamily] ?? ["withdraw"];
     this.response = lineage?.[2] ?? variants[(index + anatomyVariant(this.genome)) % variants.length]!;
@@ -64,7 +92,7 @@ export class CreatureBehaviour {
     this.direction.normalize();
   }
 
-  update(dt: number, canPerform: boolean) {
+  update(dt: number, canPerform = false) {
     if (canPerform && !this.reacting) {
       this.untilNextMovement -= dt;
       if (this.untilNextMovement <= 0) {
@@ -79,6 +107,17 @@ export class CreatureBehaviour {
     this.responseSignal = Math.max(0, this.responseSignal + this.responseVelocity * dt);
     if (this.responseSignal === 0 && this.responseVelocity < 0) this.responseVelocity = 0;
     const strength = Math.min(1, this.responseSignal);
+    if (this.limbs.length) {
+      if (this.activeLimb) {
+        this.bendAge += dt;
+        this.activeLimb.userData.bend(strength, this.bendOrigin, this.bendAge);
+        if (!this.reacting) {
+          this.activeLimb.userData.bend(0, 0, 0);
+          this.activeLimb = undefined;
+        }
+      }
+      return;
+    }
     this.applyRest();
     if (!strength) return;
 

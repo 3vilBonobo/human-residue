@@ -48,6 +48,21 @@ const surfaces: Record<Genome["material"], string> = {
   Membranous: "A soft reflective finish gives the surface the suggestion of membrane.",
 };
 
+const reflections: Partial<Record<Genome["family"], string>> = {
+  Radiolaria: "Look through the lattice and the spaces start to feel as much a part of the body as the struts.",
+  Amorphia: "Every fold leaves a place that can only be seen when another part of the body moves aside.",
+  Tentacularia: "The feelers reach into the dark beyond the body. It is hard to say where the creature ends.",
+  Mycelia: "A branch makes a boundary only until something grows beyond it.",
+  Colonialia: "The same chamber recurs with slight differences. How many times can a life repeat before it becomes something else?",
+  Anomalia: "The eye keeps trying to find a centre. The anatomy has made room for several.",
+  Carapacea: "The armour gives the body an edge. Look at the joins to see what the edge cannot protect.",
+  Siphonophora: "The chain keeps its outline only while so many small parts stay together.",
+  Helicozoa: "The spiral takes each turn past a place it has already been, a little farther out.",
+  Echinida: "From any one arm, the rest of the body lies in several directions at once.",
+  Vermis: "A segment may look like the one before it. A bend passing through them makes each briefly different.",
+  Cephalid: "The arms occupy more of the dark than the mantle. A small body can reach well beyond what it can keep.",
+};
+
 export function describeSpecimen(g: Genome, still = false) {
   const genera: Partial<Record<Genome["family"], readonly string[]>> = {
     Radiolaria: ["Asterocrypta", "Luminarch", "Orbivora"], Amorphia: ["Velafold", "Mollispectra", "Rugosa"],
@@ -89,10 +104,6 @@ export function describeSpecimen(g: Genome, still = false) {
     ]
       .filter(Boolean)
       .join(" "),
-    note: [
-      "This anatomy is a translation of traces, rather than a likeness.",
-      "Its lineage records a process of formation, rather than a biological ancestry.",
-      "The specimen gives temporary structure to an otherwise intangible encounter.",
-    ][Math.floor(g.seed / 7) % 3],
+    note: reflections[g.family],
   };
 }

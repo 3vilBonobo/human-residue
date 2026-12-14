@@ -44,7 +44,7 @@ npm run build
 
 The default entry point is `index.html` / `src/public/Experience.vue`. `src/public/specimen.ts` provides the public specimen descriptions. `src/engine/genome.ts` defines the shared genome and exposes the family pools from `src/engine/lineages.ts`. `src/engine/render.ts` renders the public 2D path and the separate morphology laboratory.
 
-The standalone laboratories remain separate development entries: `vite build --mode laboratory` produces `dist-lab`; `vite build --mode 3d-lab` produces `dist-3d-lab`. The default build contains both public result paths in `dist`.
+The default build includes the public experience and the laboratories at `lab.html` and `lab-3d.html` in `dist`. To build either lab separately, run `vite build --mode laboratory` for `dist-lab` or `vite build --mode 3d-lab` for `dist-3d-lab`.
 
 ## Mobile interaction checks
 
