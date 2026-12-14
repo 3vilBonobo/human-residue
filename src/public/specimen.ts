@@ -86,14 +86,21 @@ export function describeSpecimen(g: Genome, still = false) {
     : g.family === "Carapacea" || g.family === "Vermis"
       ? "Jointed segments hold their posture, then gather in short defensive contractions."
       : g.family === "Echinida" || g.family === "Cephalid"
-        ? "Its distal organs hold still until a disturbance prompts a directed response."
+        ? "The longest limbs flex out of step. A disturbance draws back the parts nearest to it."
         : g.family === "Mycelia"
           ? "Distal branches sway around their supporting conduits."
           : "Contraction waves travel through its anatomy at offset phases.";
-  const anatomy = cell?.[0] ?? (spatial ? spatial[0] : familyAnatomyNames(g.family)[anatomyVariant(g)]);
-  const structure = cell
-    ? anatomy + "."
-    : anatomy + ". " + Math.max(4, Math.min(24, Math.round(g.chambers))) + " filtration chambers follow its growth structure.";
+  const chamberCount = Math.max(4, Math.min(24, Math.round(g.chambers)));
+  const architecture: Partial<Record<Genome["family"], string>> = {
+    Carapacea: "Overlapping plates shield the jointed limbs.",
+    Vermis: "Fine bristles follow the body’s segmented curve.",
+    Echinida: "Articulated arms radiate from a compact disc.",
+    Siphonophora: "Hollow bells and fine stems share a common axis.",
+    Helicozoa: "Repeated chambers turn outward in a widening coil.",
+    Cephalid: "Two translucent fins open beside an elongated mantle.",
+  };
+  const structure = cell ? cell[0] + "." : `${spatial?.[0] ?? familyAnatomyNames(g.family)[anatomyVariant(g)]}. ${architecture[g.family] ??
+    `${chamberCount} filtration chambers follow its growth structure.`}`;
   return {
     name,
     description: [
@@ -104,6 +111,6 @@ export function describeSpecimen(g: Genome, still = false) {
     ]
       .filter(Boolean)
       .join(" "),
-    note: reflections[g.family],
+    note: reflections[g.family] ?? (cell?.[0] ?? spatial?.[0] ?? g.family) + ".",
   };
 }

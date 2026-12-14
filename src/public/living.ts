@@ -245,7 +245,7 @@ export function createLivingOrganism(g: Genome, options: RenderOptions = {}) {
       Object.assign(shader.uniforms, {
         uLifeTime: time,
         uLifeRate: { value: g.motionRate ?? 0.65 + g.complexity },
-        uLifeAmplitude: { value: articulated ? 0 : Math.min(lineage ? 0.085 : 0.035, g.motionAmplitude ?? (lineage ? 0.065 : 0.025)) },
+        uLifeAmplitude: { value: articulated ? 0 : Math.min(lineage ? .085 : .035, g.motionAmplitude ?? (lineage ? .065 : .025)) },
         uLifeMode: {
           value: lineage ? spatialModes[lineage[1]] : g.family === "Mycelia" || g.family === "Echinida" ? 2 : g.family === "Tentacularia" || g.family === "Amorphia" || g.family === "Cephalid" ? 1 : 0,
         },

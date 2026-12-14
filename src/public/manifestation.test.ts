@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { random } from "../engine/genome";
-import { speciesKinds } from "../lab3d/species/catalog";
+import { publicSpeciesKinds, speciesKinds } from "../lab3d/species/catalog";
 import { referenceTrace } from "../lab3d/species/growth";
-import { chooseManifestation, readManifestationHistory, rememberManifestation } from "./manifestation";
+import { chooseManifestation, choosePublicManifestation, readManifestationHistory, rememberManifestation } from "./manifestation";
 
 describe("public manifestation", () => {
   it("replays the species and its growth for the same trace and seed", () => {
@@ -31,6 +31,26 @@ describe("public manifestation", () => {
     expect(alternate.growth.axis).toBe("forked");
     expect(alternate.growth.parts).toBeGreaterThan(first.growth.parts);
     expect(speciesKinds).toHaveLength(30);
+  });
+
+  it("reaches all 60 public species and keeps expanded IDs in the variety history", () => {
+    const sample = random(41023);
+    const reached = new Set(Array.from({ length: 7200 }, (_, seed) =>
+      choosePublicManifestation({
+        gesture: [sample(), sample(), sample()],
+        resonance: [sample(), sample(), sample()],
+        instinct: [sample(), sample(), sample(), sample()],
+        thought: "Encounter " + seed,
+      }, seed, []).kind));
+    expect(publicSpeciesKinds).toHaveLength(60);
+    expect(reached).toEqual(new Set(publicSpeciesKinds));
+    const recent: typeof publicSpeciesKinds = [];
+    for (let seed = 0; seed < 100; seed++) {
+      const { kind } = choosePublicManifestation(referenceTrace, seed, recent);
+      expect(recent).not.toContain(kind);
+      recent.push(kind);
+      if (recent.length > 4) recent.shift();
+    }
   });
 
   it("uses the stroke's proportions, voice rhythm and writing independently of entropy", () => {

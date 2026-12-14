@@ -3,7 +3,6 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { RenderOptions } from "./implicit";
 import { createLivingOrganism } from "./living";
 import type { Genome } from "../engine/genome";
-import type { StudyView } from "../lab3d/species/study";
 import { CreatureBehaviour } from "./behavior";
 
 export type LightingMode = "studio" | "neutral" | "dramatic";
@@ -46,7 +45,6 @@ export class SpecimenRenderer {
   private config?: SpecimenConfiguration;
   private lifeTime = 0;
   private behaviour?: CreatureBehaviour;
-  private receiveFrame?: (canvas: HTMLCanvasElement, time: number) => void;
   private hemi = new THREE.HemisphereLight(0xd8e1d8, 0x17201c, 1.15);
   private key = new THREE.DirectionalLight(0xf5e5c9, 2.1);
   private rim = new THREE.DirectionalLight(0x8aa9a3, 1.15);
@@ -125,20 +123,11 @@ export class SpecimenRenderer {
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL("image/png");
   }
-  captureFrames(receive: (canvas: HTMLCanvasElement, time: number) => void) {
-    this.receiveFrame = receive;
-    return () => { if (this.receiveFrame === receive) this.receiveFrame = undefined; };
-  }
-  promptReaction(point = new THREE.Vector2()) {
-    if (this.config?.animation && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      this.behaviour?.disturb(point);
-    }
-  }
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
     if (!this.root) return;
-    const moving = !!this.receiveFrame || (!!this.config?.animation && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const moving = !!this.config?.animation && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (moving) {
       this.lifeTime += dt;
       this.behaviour?.update(dt, true);
@@ -149,7 +138,6 @@ export class SpecimenRenderer {
     this.controls.autoRotate = moving && !this.behaviour?.reacting;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
-    this.receiveFrame?.(this.renderer.domElement, performance.now());
   };
   dispose() {
     cancelAnimationFrame(this.raf);
@@ -158,39 +146,4 @@ export class SpecimenRenderer {
     if (this.root) dispose(this.root);
     this.renderer.dispose();
   }
-}
-
-export function mountFamilySpecimen(canvas: HTMLCanvasElement, genome: Genome): StudyView {
-  const engine = new SpecimenRenderer(canvas);
-  const configuration: SpecimenConfiguration = {
-    genome, geometrySeed: genome.seed, materialSeed: genome.materialSeed ?? genome.seed,
-    options: {}, lighting: "studio", exposure: 0.9, animation: true,
-  };
-  try {
-    engine.set(configuration);
-  } catch (error) {
-    engine.dispose();
-    throw error;
-  }
-  const events = new AbortController();
-  canvas.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const rect = canvas.getBoundingClientRect();
-    engine.promptReaction(new THREE.Vector2(
-      2 * (event.clientX - rect.left) / rect.width - 1,
-      1 - 2 * (event.clientY - rect.top) / rect.height,
-    ));
-  }, { signal: events.signal });
-  return {
-    dispose() { events.abort(); engine.dispose(); },
-    resetView: () => engine.resetCamera(),
-    setAnimation: animation => engine.set({ ...configuration, animation }),
-    rotate: angle => engine.controls.rotateLeft(angle),
-    capture() {
-      engine.renderer.render(engine.scene, engine.camera);
-      return canvas;
-    },
-    captureFrames: receive => engine.captureFrames(receive),
-    promptReaction: () => engine.promptReaction(),
-  };
 }

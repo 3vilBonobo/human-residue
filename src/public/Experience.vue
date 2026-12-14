@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { describeSpecimen } from "./specimen";
-import { genomeFromTrace, measureGesture, type Trace } from "../engine/traces";
+import { anatomyKey, chooseNovelGenome, genomeFromTrace, measureGesture, type Trace } from "../engine/traces";
 import { illustrationContact, renderOrganism } from "../engine/render";
 import { contactEnvelope } from "../engine/anatomy-response";
 import { suspendedMatter } from "../engine/suspended-matter";
 import SensoryInstinct from "./SensoryInstinct.vue";
 import { openMicrophone, microphoneMessage, watchMicrophone } from "./microphone";
 import type { Genome } from "../engine/genome";
-import { cellLineage, spatialLineage } from "../engine/lineages";
-import { mountFamilySpecimen } from "./renderer";
-import { anatomyReadout, speciesCatalog } from "../lab3d/species/catalog";
+import { cellLineage } from "../engine/lineages";
+import { anatomyReadout, publicSpeciesCatalog } from "../lab3d/species/catalog";
 import type { StudyView } from "../lab3d/species/study";
 import type { StudyKind } from "../lab3d/species/growth";
-import { chooseManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
+import { chooseManifestation, choosePublicManifestation, illustrationPlan, readManifestationHistory, rememberManifestation } from "./manifestation";
 import { describeManifestation } from "./field-guide";
 import { recordSpecimen, videoExportAvailable } from "./animated-export";
 import { collectResonance, soundFloor } from "./resonance-profile";
@@ -103,6 +102,7 @@ function releaseViewer() {
 }
 watch(canvas, element => { if (!element) releaseViewer(); }, { flush: "post" });
 const recentIllustrations: StudyKind[] = [];
+const recentCellAnatomies: string[] = [];
 async function showPreservation() {
   preservation.value = true;
   await nextTick();
@@ -296,14 +296,13 @@ async function makeGenome() {
   error.value = "";
   preservation.value = false;
   const entropy = crypto.getRandomValues(new Uint32Array(1))[0]!;
-  const g = genomeFromTrace(trace.value, entropy, dimension.value ?? undefined);
-  const form = chooseManifestation(trace.value, entropy, dimension.value === "3d" ? recentSpecies : recentIllustrations);
-  const familySpecimen = dimension.value === "3d" && spatialLineage(g.family);
-  const selection = dimension.value === "3d" && !familySpecimen ? form : undefined;
-  if (dimension.value === "2d" && !cellLineage(g.family)) {
-    g.family = illustrationPlan(form.kind);
-    g.width *= .79 + form.growth.width * .42;
-    g.morphology = form.growth.axis === "straight" ? 0 : form.growth.axis === "curved" ? 1 : 2;
+  const selection = dimension.value === "3d" ? choosePublicManifestation(trace.value, entropy, recentSpecies) : undefined;
+  const illustration = selection ? undefined : chooseManifestation(trace.value, entropy, recentIllustrations);
+  const g = selection ? genomeFromTrace(trace.value, entropy) : chooseNovelGenome(trace.value, entropy, recentCellAnatomies, "2d");
+  if (illustration) {
+    if (!cellLineage(g.family)) g.family = illustrationPlan(illustration.kind);
+    g.width *= .79 + illustration.growth.width * .42;
+    g.morphology = illustration.growth.axis === "straight" ? 0 : illustration.growth.axis === "curved" ? 1 : 2;
   }
   revealedSpecimen.value = undefined;
   active.value = g;
@@ -315,7 +314,7 @@ async function makeGenome() {
   if (request !== generationRequest) return;
   try {
     if (selection) {
-      const mount = await speciesCatalog[selection.kind].load();
+      const mount = await publicSpeciesCatalog[selection.kind].load();
       if (request !== generationRequest) return;
       const forced = new URLSearchParams(location.search).has("fallback");
       const start = (forceWebGL: boolean) => new Promise<boolean>(resolve => {
@@ -351,9 +350,7 @@ async function makeGenome() {
       revealedSpecimen.value = describeManifestation(
         selection.kind, selection.growth, anatomyReadout(selection.kind, canvas.value!),
       );
-    } else if (familySpecimen && canvas.value) {
-      view = mountFamilySpecimen(canvas.value, g);
-      view.setAnimation(!paused.value);
+
     } else {
       lifeTime = 0;
       illustrationTouch = undefined;
@@ -381,9 +378,13 @@ async function makeGenome() {
   stageReady.value = true;
   stage.value = 4;
   if (selection) rememberManifestation(recentSpecies, selection.kind);
-  else if (dimension.value === "2d") {
-    recentIllustrations.push(form.kind);
-    if (recentIllustrations.length > 4) recentIllustrations.shift();
+  else if (illustration) {
+    recentCellAnatomies.push(anatomyKey(g));
+    if (recentCellAnatomies.length > 4) recentCellAnatomies.shift();
+    if (!cellLineage(g.family)) {
+      recentIllustrations.push(illustration.kind);
+      if (recentIllustrations.length > 4) recentIllustrations.shift();
+    }
   }
 }
 let lifeTime = 0;

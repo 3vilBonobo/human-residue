@@ -299,18 +299,19 @@ export function renderOrganism(
   const { scale: s, cx, cy } = illustrationFrame(g, width, height, size);
   ctx.translate(cx, cy);
   ctx.scale(s, s);
-  const lineage = cellLineage(g.family);
-  if (lineage) {
-    paintCell(ctx, g, lineage, phase, layers);
-    ctx.restore();
-    return;
-  }
   const shadow = ctx.createRadialGradient(0, 0.08, 0.05, 0, 0, 1.2);
   shadow.addColorStop(0, color(24, 0.16));
   shadow.addColorStop(1, color(12, 0));
   ctx.fillStyle = shadow;
   ctx.fillRect(-1.5, -1.5, 3, 3);
   const contact = frame.contact;
+  const cell = cellLineage(g.family);
+  if (cell) {
+    paintCell(ctx, g, cell, phase, layers, contact);
+    ctx.restore();
+    if (frame.motes) paintMatter(ctx, frame.motes, frame.seconds ?? 0, true);
+    return;
+  }
   if (drawDeepForm({ ctx, g, t: phase * TAU, contact, colour: color })) {
     ctx.restore();
     if (frame.motes) paintMatter(ctx, frame.motes, frame.seconds ?? 0, true);

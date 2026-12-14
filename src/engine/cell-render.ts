@@ -1,3 +1,4 @@
+import { contactAt, type Contact } from "./anatomy-response";
 import type { Genome } from "./genome";
 import type { cellLineage } from "./lineages";
 import type { Layers } from "./render";
@@ -17,10 +18,10 @@ export function cellExtent(g: Genome, lineage: Lineage) {
   return Math.max(w, h) + fringe + spread + .14;
 }
 
-export function paintCell(ctx: CanvasRenderingContext2D, g: Genome, lineage: Lineage, phase: number, layers: Layers) {
+export function paintCell(ctx: CanvasRenderingContext2D, g: Genome, lineage: Lineage, phase: number, layers: Layers, contact?: Contact) {
   const [, form, motion, width, height, divisions, skew] = lineage;
   const variant = g.morphology ?? g.seed % 3;
-  const t = phase * 12 * (g.motionRate ?? 1);
+  const t = phase * 12;
   const strength = .72 + 3 * (g.motionAmplitude ?? .05);
   const w = width * (.76 + g.width * .25);
   const h = height * (.78 + g.elongation * .19);
@@ -39,7 +40,8 @@ export function paintCell(ctx: CanvasRenderingContext2D, g: Genome, lineage: Lin
     const gesture = g.spine?.[Math.min(g.spine.length - 1, Math.max(0, Math.round((y + 1) * (g.spine.length - 1) / 2)))];
     const center = (gesture?.[0] ?? 0) * .075 + .09 * skew * y * y;
     const wave = motion === "bend" ? .145 * strength * sin(t * 2.45 + y * 4.2) : 0;
-    return [x + center + wave, y];
+    const recoil = contactAt(contact, x, y, .72) * .22;
+    return [x * (1 - recoil) + center + wave, y * (1 - recoil)];
   };
   const snap = motion === "snap" ? (Math.max(0, cos(t * 1.7)) ** 9) * .29 * strength : 0;
   ctx.save();
