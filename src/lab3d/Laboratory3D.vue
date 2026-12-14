@@ -5,6 +5,7 @@ import { SpecimenRenderer, type LightingMode, type SpecimenConfiguration } from 
 import { genomeFromTrace } from "../engine/traces";
 import type { Genome } from "../engine/genome";
 import { familyAnatomyNames, anatomyVariant } from "../engine/morphology";
+import WebGPUStudy from "./WebGPUStudy.vue";
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const geometrySeed = ref(41023),
@@ -307,6 +308,7 @@ onUnmounted(() => engine?.dispose());
         placeholder="Exported configuration JSON appears here"></textarea
       ><button @click="importJson">IMPORT JSON</button>
     </section>
+    <WebGPUStudy />
     <footer class="notes">
       <span>ONE SHARED ENGINE · {{ animation ? "ANIMATION ACTIVE" : "ANIMATION FROZEN" }}</span
       ><strong>WEBGL SPECIMEN READY</strong>
